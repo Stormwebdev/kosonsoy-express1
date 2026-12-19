@@ -41,6 +41,7 @@ export function AuthModal({ auth, onClose, onDone, notify }) {
         <label>Email</label><input value={f.email} onChange={set('email')} type="email" required autoComplete="username" />
         <label>Parol</label><input value={f.password} onChange={set('password')} type="password" required minLength={mode === 'register' ? 8 : 6} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
         {mode === 'register' && <small className="muted" style={{ textAlign: 'left' }}>Kamida 8 belgi, harf va raqam bo‘lsin.</small>}
+        <small className="muted ke-left">Davom etish orqali <a href="/privacy.html" target="_blank" rel="noopener">maxfiylik siyosati</a>ga rozilik bildirasiz.</small>
         {err && <p className="ke-error">{err}</p>}
         <button className="primary full" disabled={busy}>{busy ? 'Kutilmoqda…' : mode === 'login' ? 'Kirish' : 'Ro‘yxatdan o‘tish'}</button>
       </form>
@@ -232,6 +233,7 @@ export function InfoPage({ kind, Header, features }) {
         ['Qanday to‘lasam bo‘ladi?', features.payme ? 'Naqd pul (kuryerga) yoki karta orqali (Payme).' : 'Hozircha naqd pul — buyurtma yetkazilganda kuryerga.'],
         ['Buyurtmani bekor qilsam bo‘ladimi?', 'Buyurtma kuryerga berilguncha administrator bekor qilishi mumkin. Buyurtma raqamingizni tayyorlab qo‘ying.'],
         ['Yetkazib berish hududi?', 'Kosonsoy tumani. Xaritada hududdan tashqaridagi nuqta qabul qilinmaydi.']].map(([q, a]) => <details key={q}><summary><Star size={14} /> {q}</summary><p>{a}</p></details>)}
+      <p className="muted ke-left"><a href="/privacy.html">Maxfiylik siyosati</a></p>
     </div>
   </>;
 }

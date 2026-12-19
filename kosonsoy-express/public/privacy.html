@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#064c39">
+<title>Maxfiylik siyosati — Kosonsoy Express</title>
+<link rel="icon" href="/brand-logo.png">
+<style>
+:root{font-family:Inter,system-ui,Arial;color:#20382b;background:#f3f6f1;line-height:1.6}
+body{margin:0}
+header{background:#064c39;color:#fff;padding:28px 20px}
+header .in,main{max-width:820px;margin:0 auto}
+header img{height:44px}
+header h1{margin:14px 0 4px;font-size:26px}
+header p{margin:0;color:#cfe5d8;font-size:14px}
+main{padding:20px}
+section{background:#fff;border:1px solid #e4ebe4;border-radius:18px;padding:18px 22px;margin:14px 0}
+h2{margin:0 0 8px;font-size:18px;color:#07543f}
+ul{padding-left:20px;margin:6px 0}
+li{margin:4px 0}
+a{color:#07543f;font-weight:700}
+.muted{color:#718078;font-size:13px}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <a href="/"><img src="/brand-logo-transparent.png" alt="Kosonsoy Express"></a>
+  <h1>Maxfiylik siyosati</h1>
+  <p>Kuchga kirgan sana: 2026-yil 19-dekabr</p>
+</div></header>
+<main>
+<section>
+  <h2>1. Umumiy qoidalar</h2>
+  <p>Kosonsoy Express (“biz”) — Kosonsoy tumanida taom, mahsulot va boshqa buyurtmalarni yetkazib berish xizmati. Ushbu siyosat sayt (kosonsoy-express1.vercel.app), kuryer ilovasi va administrator paneli orqali qanday shaxsiy ma’lumotlarni yig‘ishimiz, ulardan qanday foydalanishimiz va himoya qilishimizni tushuntiradi.</p>
+</section>
+<section>
+  <h2>2. Qanday ma’lumotlarni yig‘amiz</h2>
+  <ul>
+    <li><b>Hisob ma’lumotlari:</b> email manzil, ism, familiya, telefon raqami, profil rasmi (ixtiyoriy). Google orqali kirsangiz — Google hisobingizdagi email, ism va profil rasmi.</li>
+    <li><b>Buyurtma ma’lumotlari:</b> yetkazib berish manzili, xaritada belgilangan nuqta (koordinatalar), izoh, buyurtma tarkibi, summa, to‘lov usuli va buyurtma holatlari tarixi.</li>
+    <li><b>Joylashuv (mijozlar):</b> faqat siz “Joylashuvimni aniqlash” tugmasini bosganingizda va brauzer ruxsatini berganingizda; joylashuvingiz fonda kuzatilmaydi.</li>
+    <li><b>Joylashuv (kuryerlar):</b> faqat kuryer qabul qilgan faol buyurtma davomida; buyurtma yakunlangach yoki bekor qilingach yuborish to‘xtaydi.</li>
+    <li><b>Bildirishnomalar:</b> siz ruxsat bergan bo‘lsangiz — brauzer push obunasi ma’lumotlari.</li>
+  </ul>
+  <p class="muted">Bank kartasi raqami, CVV yoki PIN-kod bizning serverlarimizda hech qachon saqlanmaydi. Karta orqali to‘lov faqat rasmiy to‘lov provayderining xavfsiz sahifasida amalga oshiriladi.</p>
+</section>
+<section>
+  <h2>3. Ma’lumotlardan nima uchun foydalanamiz</h2>
+  <ul>
+    <li>buyurtmani qabul qilish, tayyorlash va yetkazib berish;</li>
+    <li>buyurtma holati haqida sizni xabardor qilish;</li>
+    <li>buyurtma tarixingiz va saqlangan manzillaringizni ko‘rsatish;</li>
+    <li>xizmat xavfsizligini ta’minlash va firibgarlikning oldini olish (masalan, yetkazishni PIN-kod bilan tasdiqlash).</li>
+  </ul>
+  <p>Ma’lumotlaringizni sotmaymiz va reklama maqsadida uchinchi shaxslarga bermaymiz.</p>
+</section>
+<section>
+  <h2>4. Kim ko‘radi</h2>
+  <ul>
+    <li><b>Kuryer</b> — buyurtmangizni qabul qilganidan keyin va faqat yetkazish davomida: ismingiz, telefon raqamingiz, manzil va xaritadagi nuqta.</li>
+    <li><b>Mijoz</b> — o‘z buyurtmasi “yo‘lda” bo‘lganda kuryerning ismi, transport turi va joriy joylashuvi. Kuryerning telefon raqami mijozga ko‘rsatilmaydi.</li>
+    <li><b>Administrator</b> — buyurtmalarni boshqarish uchun zarur ma’lumotlar.</li>
+  </ul>
+</section>
+<section>
+  <h2>5. Qayerda saqlanadi va qancha muddat</h2>
+  <ul>
+    <li>Ma’lumotlar Supabase (ma’lumotlar bazasi va autentifikatsiya), Render (server) va Vercel (sayt) xizmatlarida, shifrlangan ulanishlar orqali saqlanadi va uzatiladi.</li>
+    <li>Kuryerlarning GPS joylashuv tarixi <b>30 kun</b> saqlanadi, so‘ng avtomatik o‘chiriladi.</li>
+    <li>Buyurtmalar tarixi hisobotlar va nizolarni hal qilish uchun saqlanadi.</li>
+  </ul>
+</section>
+<section>
+  <h2>6. Sizning huquqlaringiz</h2>
+  <ul>
+    <li>Profilingizda ism, familiya, telefon va rasmni istalgan vaqtda o‘zgartirishingiz mumkin.</li>
+    <li>Saqlangan manzillaringizni o‘chirishingiz mumkin.</li>
+    <li>Hisobingizni va unga bog‘liq ma’lumotlarni o‘chirishni so‘rashingiz mumkin — ilovadagi “Yordam markazi” orqali murojaat qiling.</li>
+    <li>Push bildirishnomalar va joylashuv ruxsatini brauzer sozlamalarida istalgan vaqtda bekor qilishingiz mumkin.</li>
+  </ul>
+</section>
+<section>
+  <h2>7. Xavfsizlik</h2>
+  <p>Barcha ulanishlar HTTPS orqali shifrlanadi. Ma’lumotlar bazasiga faqat server cheklangan huquqlar bilan kiradi; har bir foydalanuvchi faqat o‘ziga tegishli ma’lumotlarni ko‘radi. Parollar biz tomonda ochiq holda saqlanmaydi.</p>
+</section>
+<section>
+  <h2>8. O‘zgarishlar</h2>
+  <p>Siyosat o‘zgarsa, yangi tahrir shu sahifada e’lon qilinadi va yuqoridagi sana yangilanadi.</p>
+  <p><a href="/">← Kosonsoy Express bosh sahifasiga qaytish</a></p>
+</section>
+</main>
+</body>
+</html>
