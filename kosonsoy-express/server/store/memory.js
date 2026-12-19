@@ -1,7 +1,9 @@
 // Xotiradagi ombor: faqat testlar va Supabase sozlanmagan lokal ishlab chiqish uchun.
 // Server qayta ishga tushganda barcha buyurtmalar yo'qoladi.
-export function createMemoryStore() {
+export function createMemoryStore({ staff = [] } = {}) {
   const orders = [];
+  const staffById = new Map(staff.map(x => [x.userId, { role: x.role, isActive: x.isActive !== false }]));
+  const events = [];
   const clone = o => (o ? structuredClone(o) : null);
   return {
     kind: 'memory',
@@ -24,6 +26,10 @@ export function createMemoryStore() {
       o.status = status; o.updatedAt = new Date().toISOString();
       return clone(o);
     },
+    async getById(id) { return clone(orders.find(o => o.id === id)); },
+    async getStaff(userId) { const s = staffById.get(userId); return s ? { userId, ...s } : null; },
+    async insertOrderEvent(e) { events.push({ ...structuredClone(e), createdAt: new Date().toISOString() }); },
+    listOrderEvents() { return structuredClone(events); },
     async ping() { return true; },
   };
 }

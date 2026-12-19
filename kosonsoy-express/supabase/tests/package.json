@@ -1,0 +1,13 @@
+{
+  "name": "kosonsoy-express-db-tests",
+  "private": true,
+  "type": "module",
+  "description": "Supabase migratsiyalarini lokal PostgreSQL'da sinash (production'ga ulanmaydi)",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"*.test.mjs\""
+  },
+  "devDependencies": {
+    "embedded-postgres": "17.6.0-beta.15",
+    "pg": "8.16.3"
+  }
+}

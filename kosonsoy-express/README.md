@@ -4,7 +4,7 @@ Kosonsoy uchun yetkazib berish platformasi.
 
 **Mijoz** saytga kiradi, mahsulotlarni ko'radi, savatga qo'shadi, ism, telefon va manzil kiritib buyurtma beradi, so'ng buyurtma holatini real vaqtda kuzatadi.
 
-**Admin** `/admin.html` sahifasida buyurtmalarni ko'radi, holat bo'yicha filtrlaydi, mijozga qo'ng'iroq qiladi va buyurtma holatini o'zgartiradi.
+**Admin** `/admin.html` sahifasida **email va parol** bilan kiradi (Supabase Auth). Buyurtmalarni ko'radi, holat bo'yicha filtrlaydi, mijozga qo'ng'iroq qiladi va buyurtma holatini o'zgartiradi. Har bir holat o'zgarishi kim tomonidan qilingani bilan `order_events` audit jurnaliga yoziladi.
 
 | Qism | Texnologiya | Hosting |
 |---|---|---|
@@ -40,7 +40,7 @@ Admin panel manzili: `http://localhost:5173/admin.html`.
 ### Testlar
 
 ```powershell
-npm test                                   # API testlari (11 ta), bazasiz ishlaydi
+npm test                                   # API va xavfsizlik testlari (33 ta), bazasiz ishlaydi
 npm run build                              # production build
 npm run smoke -- http://localhost:4000     # buyurtma jarayonini boshidan oxirigacha tekshiradi
 ```
@@ -102,16 +102,39 @@ So'ng saytda bitta buyurtma bering va `https://<vercel-domen>/admin.html` da uni
 
 ---
 
+## Admin kirishi (1-bosqich)
+
+| Usul | Qachon | Qanday ishlaydi |
+|---|---|---|
+| **Email + parol** (asosiy) | Doim | Supabase Auth → `Authorization: Bearer <JWT>`. Backend tokenni `getClaims()` bilan tekshiradi (imzo + muddat), so'ng `public.staff` jadvalidan faol `admin` ekanini tasdiqlaydi (30 s kesh). Anonim va staff'da yo'q foydalanuvchilar → 403. |
+| **ADMIN_KEY** (zaxira) | `ADMIN_KEY_FALLBACK=true` bo'lsa | Eski `x-admin-key` header. Audit jurnalida `admin_key` deb belgilanadi. Email kirish production'da tekshirilgach o'chiriladi. |
+
+- Sessiya `sessionStorage` da saqlanadi (brauzer oynasi yopilganda o'chadi).
+- Token, parol va kalitlar logga yozilmaydi.
+- **Yangi admin qo'shish:** Supabase → Authentication → Users → *Add user*, so'ng [003 migratsiyasi](supabase/migrations/003_staff_and_order_events.sql) oxiridagi `insert into public.staff …` buyrug'i.
+- **Adminni o'chirish:** `update public.staff set is_active = false …` (30 soniya ichida kuchga kiradi).
+- **Supabase Auth sozlamalari:** Email provider yoqilgan; *Allow new users to sign up* va *Anonymous sign-ins* — o'chiq (keyingi bosqichlargacha).
+
+### 1-bosqichni production'ga chiqarish tartibi
+1. Supabase SQL Editor: `supabase/inspect_phase1.sql` (oldin) → `003_staff_and_order_events.sql` → `inspect_phase1.sql` (keyin).
+2. Admin foydalanuvchini yaratish va `staff` ga qo'shish.
+3. **Avval Render** (backend): `ADMIN_KEY_FALLBACK=true` qoladi — eski admin panel ishlashda davom etadi.
+4. **Keyin Vercel** (frontend): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` qo'shiladi.
+5. Production'da email bilan kirish tekshiriladi; faqat shundan keyin `ADMIN_KEY_FALLBACK=false`.
+
 ## Muhit o'zgaruvchilari
 
 | Nomi | Qayerda | Maxfiymi | Tavsif |
 |---|---|---|---|
-| `ADMIN_KEY` | Render | ✅ | Admin API kaliti, kamida 24 belgi. Production'da bo'lmasa, server ishga tushmaydi. |
+| `ADMIN_KEY` | Render | ✅ | Zaxira admin kaliti, kamida 24 belgi. `ADMIN_KEY_FALLBACK=true` bo'lsa majburiy. |
+| `ADMIN_KEY_FALLBACK` | Render | — | `true` (standart) / `false` — kalit bilan kirishni o'chirish |
 | `SUPABASE_URL` | Render | — | Supabase loyiha manzili |
 | `SUPABASE_SERVICE_ROLE_KEY` | Render | ✅✅ | Faqat server. Frontendga yoki GitHub'ga **hech qachon** qo'yilmaydi. |
 | `ALLOWED_ORIGINS` | Render | — | CORS ruxsat berilgan frontend domenlari, vergul bilan |
 | `NODE_ENV` | Render | — | `production` |
 | `VITE_API_URL` | Vercel | — (ochiq) | Backend manzili. Brauzerga chiqadi, shuning uchun bu yerga maxfiy narsa yozilmaydi. |
+| `VITE_SUPABASE_URL` | Vercel | — (ochiq) | Admin email kirishi uchun |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Vercel | — (ochiq) | Faqat publishable kalit. Secret/service_role berilsa, `vite build` xato bilan to'xtaydi. |
 
 ## API
 
@@ -121,8 +144,11 @@ So'ng saytda bitta buyurtma bering va `https://<vercel-domen>/admin.html` da uni
 | GET | `/api/statuses` | ochiq | Buyurtma holatlari ro'yxati |
 | POST | `/api/orders` | ochiq, 10/daq/IP | `{items:[{id,qty}], phone, address, customerName?, note?, paymentMethod:'cash'}`. Narx serverdagi katalogdan hisoblanadi. |
 | GET | `/api/orders/:publicId` | ochiq (maxfiy UUID) | Mijoz o'z buyurtmasini kuzatadi |
-| GET | `/api/admin/orders?status=` | `x-admin-key` | Buyurtmalar ro'yxati (oxirgi 500 tasi) |
-| PATCH | `/api/admin/orders/:id` | `x-admin-key` | `{status}`: buyurtma holatini o'zgartirish |
+| GET | `/api/admin/me` | admin | Joriy admin (`authType`, `email`, `role`) |
+| GET | `/api/admin/orders?status=` | admin | Buyurtmalar ro'yxati (oxirgi 500 tasi) |
+| PATCH | `/api/admin/orders/:id` | admin | `{status}`: holatni o'zgartirish + `order_events` audit yozuvi |
+
+"admin" = `Authorization: Bearer <Supabase JWT>` (staff jadvalidagi faol admin) yoki zaxira `x-admin-key`.
 
 Holatlar: `Qabul qilindi` → `Tayyorlanmoqda` → `Kuryerga topshirildi` → `Yetkazildi`, yoki `Bekor qilindi`.
 
@@ -133,7 +159,8 @@ src/main.jsx              mijoz ilovasi
 src/admin.js, admin.html  admin panel
 src/data/catalog.js       mahsulotlar katalogi (frontend + backend uchun umumiy)
 server/index.js           ishga tushirish, env tekshiruvi
-server/app.js             Express marshrutlari, CORS, auth, rate limit
+server/app.js             Express marshrutlari, CORS, rate limit, audit
+server/auth.js            admin autentifikatsiyasi (Supabase JWT + staff, ADMIN_KEY zaxirasi)
 server/orders.js          validatsiya va narx hisoblash
 server/store/             supabase.js (production), memory.js (test/lokal)
 server/test/              API testlari

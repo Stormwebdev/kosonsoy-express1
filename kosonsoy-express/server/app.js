@@ -2,9 +2,9 @@ import express from 'express';
 import cors from 'cors';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { STATUSES, ValidationError, buildOrder, isUuid, publicView } from './orders.js';
+import { createAdminAuth } from './auth.js';
 
 const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 
@@ -24,12 +24,15 @@ function rateLimit({ windowMs, max, message }) {
   };
 }
 
-const digest = s => createHash('sha256').update(String(s)).digest();
-
-export function createApp({ store, adminKey, allowedOrigins = [], serveStatic = false, logger = console, limits = {} }) {
+export function createApp({
+  store, adminKey, adminKeyFallback = true, verifyToken = null,
+  allowedOrigins = [], serveStatic = false, logger = console, limits = {},
+}) {
   if (!store) throw new Error('store talab qilinadi');
-  if (!adminKey) throw new Error('adminKey talab qilinadi');
-  const adminDigest = digest(adminKey);
+  const keyEnabled = Boolean(adminKeyFallback && adminKey);
+  if (!keyEnabled && !verifyToken) throw new Error('Admin kirish usuli yo‘q: verifyToken yoki adminKey (fallback) kerak');
+  const auth = createAdminAuth({ verifyToken, getStaff: id => store.getStaff(id), adminKey, keyFallback: keyEnabled, logger });
+  const requireAdmin = auth.requireAdmin;
 
   const app = express();
   app.disable('x-powered-by');
@@ -43,17 +46,12 @@ export function createApp({ store, adminKey, allowedOrigins = [], serveStatic = 
   const corsMw = cors({
     origin: (origin, cb) => cb(null, !origin || allowedOrigins.includes(origin)),
     methods: ['GET', 'POST', 'PATCH'],
-    allowedHeaders: ['content-type', 'x-admin-key'],
+    allowedHeaders: ['content-type', 'authorization', 'x-admin-key'],
     maxAge: 600,
   });
   app.use('/api', corsMw, (req, res, next) => { res.set('cache-control', 'no-store'); next(); });
   app.use('/api', express.json({ limit: '50kb' }));
 
-  const requireAdmin = (req, res, next) => {
-    const given = req.get('x-admin-key');
-    if (!given || !timingSafeEqual(digest(given), adminDigest)) return res.status(401).json({ error: 'Admin ruxsati talab qilinadi.' });
-    next();
-  };
   const adminLimiter = rateLimit({ windowMs: 15 * 60_000, max: limits.admin ?? 300, message: 'Juda ko‘p urinish. Keyinroq qayta urinib ko‘ring.' });
   const orderLimiter = rateLimit({ windowMs: 60_000, max: limits.orders ?? 10, message: 'Juda ko‘p buyurtma yuborildi. Bir daqiqadan so‘ng qayta urinib ko‘ring.' });
   const trackLimiter = rateLimit({ windowMs: 60_000, max: limits.track ?? 60, message: 'Juda ko‘p so‘rov. Birozdan so‘ng qayta urinib ko‘ring.' });
@@ -88,6 +86,12 @@ export function createApp({ store, adminKey, allowedOrigins = [], serveStatic = 
     } catch (e) { next(e); }
   });
 
+  // Joriy admin kim ekanini qaytaradi (login tekshiruvi uchun). Token qaytarilmaydi.
+  app.get('/api/admin/me', adminLimiter, requireAdmin, (req, res) => {
+    const { type, id, email, role } = req.actor;
+    res.json({ authType: type, userId: id, email, role });
+  });
+
   app.get('/api/admin/orders', adminLimiter, requireAdmin, async (req, res, next) => {
     try {
       const status = req.query.status ? String(req.query.status) : undefined;
@@ -102,8 +106,18 @@ export function createApp({ store, adminKey, allowedOrigins = [], serveStatic = 
       if (!STATUSES.includes(status)) return res.status(400).json({ error: 'Buyurtma holati noto‘g‘ri.' });
       const id = String(req.params.id).toUpperCase();
       if (!/^KE-[A-Z0-9]{5,12}$/.test(id)) return res.status(404).json({ error: 'Buyurtma topilmadi.' });
+      const before = await store.getById(id);
+      if (!before) return res.status(404).json({ error: 'Buyurtma topilmadi.' });
       const order = await store.updateStatus(id, status);
-      return order ? res.json({ ok: true, order }) : res.status(404).json({ error: 'Buyurtma topilmadi.' });
+      if (!order) return res.status(404).json({ error: 'Buyurtma topilmadi.' });
+      // Audit jurnali "best-effort": yozilmasa ham holat o'zgarishi bekor qilinmaydi.
+      try {
+        await store.insertOrderEvent({
+          orderId: order.id, actorType: req.actor.type, actorId: req.actor.id, event: 'status_changed',
+          fromStatus: before.status, toStatus: order.status, meta: {},
+        });
+      } catch (e) { logger.error(`[audit] order_events yozilmadi (${order.id}): ${e.message}`); }
+      return res.json({ ok: true, order });
     } catch (e) { next(e); }
   });
 
@@ -120,7 +134,7 @@ export function createApp({ store, adminKey, allowedOrigins = [], serveStatic = 
     if (err instanceof ValidationError) return res.status(400).json({ error: err.message });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'JSON formati noto‘g‘ri.' });
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'So‘rov hajmi juda katta.' });
-    logger.error(err);
+    logger.error(`[api] ${req.method} ${req.path}: ${err?.message || err}`);
     res.status(500).json({ error: 'Serverda xatolik yuz berdi. Birozdan so‘ng qayta urinib ko‘ring.' });
   });
 

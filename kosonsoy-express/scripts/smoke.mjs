@@ -49,12 +49,35 @@ try {
     return data.status;
   });
 
+  // --- Admin autentifikatsiyasi: manfiy tekshiruvlar (faqat o'qiydi) ---
+  const fakeJwt = ['eyJhbGciOiJFUzI1NiJ9', Buffer.from('{"sub":"00000000-0000-4000-8000-000000000000","role":"authenticated","exp":9999999999}').toString('base64url'), 'Zm9yZ2Vk'].join('.');
+  await step('Soxta Bearer token rad etiladi', async () => {
+    const r = await fetch(base + '/api/admin/orders', { headers: { authorization: 'Bearer ' + fakeJwt } });
+    expect([401, 403, 503].includes(r.status), `status ${r.status} (kirish rad etilishi kerak edi)`);
+    return String(r.status);
+  });
+  await step('Noto‘g‘ri admin kaliti rad etiladi', async () => {
+    const r = await fetch(base + '/api/admin/orders', { headers: { 'x-admin-key': 'notogri-kalit-smoke-000000000000' } });
+    expect(r.status === 401, `status ${r.status}`);
+  });
+  if (origin) {
+    await step('CORS: Authorization headeriga ruxsat (preflight)', async () => {
+      const r = await fetch(base + '/api/admin/orders', { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'GET', 'access-control-request-headers': 'authorization' } });
+      expect(/authorization/i.test(r.headers.get('access-control-allow-headers') || ''), 'authorization ruxsat etilmagan');
+    });
+  }
+
   if (!adminKey) {
     console.log('\n(ADMIN_KEY berilmagan — admin qadamlari o‘tkazib yuborildi)');
   } else {
     await step('Admin kalitsiz rad etiladi', async () => {
       const { r } = await call('/api/admin/orders');
       expect(r.status === 401, `status ${r.status}`);
+    });
+    await step('ADMIN_KEY zaxirasi bilan /api/admin/me', async () => {
+      const { r, data } = await call('/api/admin/me', { admin: true });
+      expect(r.ok && data.authType === 'admin_key', `status ${r.status}`);
+      return data.authType;
     });
     await step('Admin buyurtmalar ro‘yxatini oladi', async () => {
       const { r, data } = await call('/api/admin/orders', { admin: true });

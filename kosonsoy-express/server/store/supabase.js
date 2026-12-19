@@ -15,8 +15,10 @@ const fromRow = r => r && ({
 
 function fail(error, action) {
   const hint = error.code === '42501'
-    ? ' — service_role uchun jadval ruxsati yo‘q: supabase/migrations/002_grant_service_role_orders.sql'
-    : '';
+    ? ' — service_role uchun jadval ruxsati yo‘q (002/003 migratsiyalarini tekshiring)'
+    : (error.code === 'PGRST205' || error.code === '42P01')
+      ? ' — jadval topilmadi (supabase/migrations/003_staff_and_order_events.sql bajarilganmi?)'
+      : '';
   const err = new Error(`Supabase ${action} xatosi: ${error.message}${hint}`);
   err.code = error.code === '23505' ? 'DUPLICATE' : error.code;
   throw err;
@@ -52,6 +54,25 @@ export function createSupabaseStore({ url, key }) {
         .update({ status, updated_at: new Date().toISOString() }).eq('id', id).select().maybeSingle();
       if (error) fail(error, 'update');
       return fromRow(data);
+    },
+    async getById(id) {
+      const { data, error } = await db.from(TABLE).select('*').eq('id', id).maybeSingle();
+      if (error) fail(error, 'select');
+      return fromRow(data);
+    },
+    /** public.staff dan admin yozuvini o'qiydi (faqat SELECT). */
+    async getStaff(userId) {
+      const { data, error } = await db.from('staff').select('user_id, role, is_active').eq('user_id', userId).maybeSingle();
+      if (error) fail(error, 'staff select');
+      return data && { userId: data.user_id, role: data.role, isActive: data.is_active === true };
+    },
+    /** public.order_events ga audit yozuvi (faqat INSERT, natija qaytarilmaydi). */
+    async insertOrderEvent(e) {
+      const { error } = await db.from('order_events').insert({
+        order_id: e.orderId, actor_type: e.actorType, actor_id: e.actorId ?? null, event: e.event,
+        from_status: e.fromStatus ?? null, to_status: e.toStatus ?? null, meta: e.meta ?? {},
+      });
+      if (error) fail(error, 'order_events insert');
     },
     async ping() {
       const { error } = await db.from(TABLE).select('id', { head: true, count: 'exact' }).limit(1);
