@@ -1,0 +1,79 @@
+/* Kosonsoy Express — yangi funksiyalar uchun qo'shimcha uslublar (mavjud yashil/sariq dizayn tizimida). */
+
+/* Haqiqiy xarita: eski bezak fon va "daryo" chizig'i ko'rinmasin */
+.leaflet-host{background:#e7eadf!important;background-image:none!important;z-index:0}
+.leaflet-host:after{display:none!important}
+.leaflet-host .leaflet-container{font:inherit;border-radius:inherit}
+.leaflet-host .locate{position:absolute;right:14px;bottom:18px;width:48px;height:48px;border-radius:50%;background:#fff;color:#07543f;font-size:24px;font-weight:800;box-shadow:0 4px 14px #0003;border:0}
+.leaflet-host .eta{z-index:500}
+.ke-pin{background:transparent;border:0}
+.map-hint{position:absolute;z-index:500;left:50%;top:14px;transform:translateX(-50%);background:#07543fe6;color:#fff;padding:8px 13px;border-radius:12px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none}
+.ke-map-inline{height:260px;margin-bottom:14px}
+
+/* Kirish oynasi */
+.ke-modal{position:fixed;inset:0;background:#06231cb3;z-index:1000;display:grid;place-items:center;padding:16px;animation:ke-fade .18s ease}
+.ke-modal-card{width:min(430px,100%);max-height:92vh;overflow:auto;margin:0!important;position:relative;border-radius:22px!important;animation:ke-up .22s ease}
+.ke-modal-card h2{margin:4px 0 12px;color:#063c2b}
+.ke-close{position:absolute;right:12px;top:12px;background:#f0f4ef;border:0;border-radius:50%;width:34px;height:34px;display:grid;place-items:center;color:#07543f}
+.ke-google{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px}
+.ke-google b{color:#ea4335;font-size:18px}
+.ke-or{text-align:center;color:#89958c;font-size:12px;margin:10px 0 0}
+.ke-error{color:#b42318;font-size:13px;margin:8px 0}
+.ke-check{display:flex!important;align-items:center;gap:8px;font-weight:700}
+.ke-check input{width:auto!important}
+
+/* Profil */
+.ke-profile{align-items:flex-start;flex-wrap:wrap}
+.ke-avatar{position:relative;cursor:pointer;overflow:hidden;flex:none}
+.ke-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.ke-avatar span{position:absolute;right:0;bottom:0;background:#ffc928;color:#063c2b;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;border:2px solid #fff}
+.ke-profile-fields{flex:1;min-width:220px;display:grid;gap:8px}
+.ke-profile-fields h2{margin:0}
+.ke-profile-fields p{margin:0;color:#718078;font-size:13px}
+.ke-profile-fields input{width:100%;border:1px solid #e2e9e1;border-radius:12px;padding:12px;background:#fbfcfa}
+.ke-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ke-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ke-row .primary.full{flex:1}
+.ke-left{text-align:left!important}
+
+/* Ro'yxatlar */
+.ke-order-row{width:100%;text-align:left;align-items:center;cursor:pointer;border:1px solid #e7ebe5;background:#fff}
+.ke-order-row .cart-item-info{flex:1;min-width:0}
+.ke-order-row small{display:block;overflow:hidden;text-overflow:ellipsis}
+.ke-status{display:inline-block;background:#fff6d6;color:#7a5a00;border-radius:999px;padding:5px 10px;font-size:11px;font-weight:800;white-space:nowrap;margin-left:6px}
+.ke-status.ok{background:#e6f6ec;color:#087443}
+.ke-status.bad{background:#fdecea;color:#b42318}
+.ke-unread{border-left:4px solid #ffc928}
+.ke-standalone{margin-top:0!important}
+.ke-faq details{border-bottom:1px solid #edf1ed;padding:12px 0}
+.ke-faq summary{cursor:pointer;font-weight:800;color:#20382b;display:flex;gap:8px;align-items:center}
+.ke-faq p{color:#53665b;font-size:13px;margin:8px 0 0}
+
+/* Buyurtma va kuzatuv */
+.ke-pin-code{font-size:22px;letter-spacing:5px;color:#07543f;font-weight:900}
+.ke-pin-box{border:2px dashed #ffc928;background:#fffdf3}
+.ke-pay{width:100%;background:#fff;text-align:left;cursor:pointer}
+.ke-link-btn{display:block;text-align:center;text-decoration:none;margin:0 0 14px}
+.ke-unavailable img{filter:grayscale(.8);opacity:.7}
+.add-btn:disabled{opacity:.4;cursor:not-allowed}
+.filter-line button.selected{background:#07543f;color:#fff}
+.side-promo{cursor:pointer}
+.ke-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:40;background:#fff6d6;color:#5c4400;border-radius:14px;padding:10px 14px;font-size:12px;box-shadow:0 6px 20px #0002;max-width:92vw}
+
+/* Pastki menyu: Savat markazda, ajralib turadi */
+@media(max-width:760px){
+  /* 5 ta teng ustun: Savat har qanday ekranda AYNAN o'rtada */
+  .bottom-nav{display:grid!important;grid-template-columns:repeat(5,1fr);justify-items:center;align-items:center;padding-left:4px;padding-right:4px}
+  .bottom-nav button{width:100%;max-width:86px}
+  .bottom-nav button:nth-child(3){width:60px;max-width:60px;height:60px;margin-top:-30px;transition:transform .15s ease}
+  .bottom-nav button:nth-child(3):active{transform:scale(.94)}
+  .bottom-nav button:nth-child(3) i{right:-4px;top:-4px;border:2px solid #fff}
+  .ke-grid2{grid-template-columns:1fr}
+}
+@media(max-width:360px){
+  .bottom-nav button{padding:6px 6px;font-size:8.5px}
+  .map-hint{font-size:11px;white-space:normal;width:86%;text-align:center}
+}
+@keyframes ke-fade{from{opacity:0}to{opacity:1}}
+@keyframes ke-up{from{transform:translateY(14px);opacity:.6}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.ke-modal,.ke-modal-card{animation:none}}

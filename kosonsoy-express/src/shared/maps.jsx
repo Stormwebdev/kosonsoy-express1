@@ -1,0 +1,121 @@
+// Leaflet + OpenStreetMap xaritalari. OSM foydalanish qoidasi: mualliflik (attribution) majburiy,
+// og'ir tijoriy yuklama uchun keyinchalik o'z plitka provayderiga o'tish kerak.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { MapContainer, TileLayer, Marker, Polyline, useMap, useMapEvents } from 'react-leaflet';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+
+export const KOSONSOY = { lat: 41.2565, lng: 71.5458 };
+const TILE = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+
+const pinIcon = (color, emoji) => L.divIcon({
+  className: 'ke-pin',
+  html: `<div style="background:${color};width:38px;height:38px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 4px 12px #0004;display:grid;place-items:center"><span style="transform:rotate(45deg);font-size:17px">${emoji}</span></div>`,
+  iconSize: [38, 38], iconAnchor: [19, 38],
+});
+export const icons = {
+  home: pinIcon('#07543f', '🏠'),
+  courier: L.divIcon({ className: 'ke-pin', html: '<div style="background:#ffc928;width:42px;height:42px;border-radius:50%;border:3px solid #07543f;box-shadow:0 4px 12px #0004;display:grid;place-items:center;font-size:21px">🛵</div>', iconSize: [42, 42], iconAnchor: [21, 21] }),
+  order: pinIcon('#e5484d', '📦'),
+  courierIdle: L.divIcon({ className: 'ke-pin', html: '<div style="background:#fff;width:34px;height:34px;border-radius:50%;border:3px solid #07543f;display:grid;place-items:center;font-size:17px">🛵</div>', iconSize: [34, 34], iconAnchor: [17, 17] }),
+};
+
+function Recenter({ center, zoom }) {
+  const map = useMap();
+  useEffect(() => { if (center) map.setView([center.lat, center.lng], zoom ?? map.getZoom(), { animate: false }); }, [center?.lat, center?.lng]); // eslint-disable-line
+  return null;
+}
+function FitBounds({ points }) {
+  const map = useMap();
+  const key = points.map(p => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join('|');
+  useEffect(() => {
+    if (points.length === 1) map.setView([points[0].lat, points[0].lng], 16, { animate: false });
+    else if (points.length > 1) map.fitBounds(L.latLngBounds(points.map(p => [p.lat, p.lng])), { padding: [45, 45], maxZoom: 17, animate: false });
+  }, [key]); // eslint-disable-line
+  return null;
+}
+function ClickToSet({ onPick }) {
+  useMapEvents({ click: e => onPick({ lat: e.latlng.lat, lng: e.latlng.lng }) });
+  return null;
+}
+/** Leaflet konteyneri o'lchami keyinroq o'zgarsa (masalan, sahifa ochilganda) xaritani qayta hisoblaydi. */
+function InvalidateSize() {
+  const map = useMap();
+  useEffect(() => { const t = setTimeout(() => { if (map.getContainer()?.isConnected) map.invalidateSize({ animate: false }); }, 150); return () => clearTimeout(t); }, [map]);
+  return null;
+}
+
+/**
+ * Manzil tanlash: xaritani bosish yoki pinni sudrab qo'yish; "Joylashuvim" tugmasi GPS ruxsatini FAQAT bosilganda so'raydi.
+ */
+export function PickerMap({ value, onChange, className = 'fake-map leaflet-host', onLocateError }) {
+  const [locating, setLocating] = useState(false);
+  const [center, setCenter] = useState(value || KOSONSOY);
+  const markerRef = useRef(null);
+  const handlers = useMemo(() => ({ dragend() { const m = markerRef.current; if (m) { const p = m.getLatLng(); onChange({ lat: p.lat, lng: p.lng }); } } }), [onChange]);
+  const locate = () => {
+    if (!navigator.geolocation) { onLocateError?.('Brauzeringiz joylashuvni aniqlashni qo‘llab-quvvatlamaydi.'); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      pos => { const p = { lat: pos.coords.latitude, lng: pos.coords.longitude }; setLocating(false); setCenter(p); onChange(p); },
+      err => { setLocating(false); onLocateError?.(err.code === 1 ? 'Joylashuvga ruxsat berilmadi. Xaritadan nuqtani qo‘lda tanlang.' : 'Joylashuvni aniqlab bo‘lmadi. Xaritadan tanlang.'); },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  };
+  return (
+    <div className={className} style={{ position: 'relative' }}>
+      <MapContainer zoomAnimation={false} markerZoomAnimation={false} center={[center.lat, center.lng]} zoom={15} style={{ height: '100%', width: '100%' }} scrollWheelZoom>
+        <TileLayer url={TILE} attribution={ATTR} maxZoom={19} />
+        <InvalidateSize />
+        <Recenter center={center} />
+        <ClickToSet onPick={p => onChange(p)} />
+        {value && <Marker position={[value.lat, value.lng]} icon={icons.home} draggable eventHandlers={handlers} ref={markerRef} />}
+      </MapContainer>
+      <button type="button" className="locate" onClick={locate} disabled={locating} aria-label="Joylashuvimni aniqlash" style={{ zIndex: 500 }}>
+        {locating ? '…' : '◎'}
+      </button>
+      {!value && <span className="map-hint">Xaritani bosib, yetkazib berish nuqtasini belgilang</span>}
+    </div>
+  );
+}
+
+/** Kuzatuv xaritasi: manzil va (bo'lsa) kuryerning joriy joylashuvi. */
+export function TrackMap({ destination, courier, className = 'fake-map tracking-map leaflet-host', children }) {
+  const points = [destination, courier].filter(Boolean);
+  const start = points[0] || KOSONSOY;
+  return (
+    <div className={className} style={{ position: 'relative' }}>
+      <MapContainer zoomAnimation={false} markerZoomAnimation={false} center={[start.lat, start.lng]} zoom={15} style={{ height: '100%', width: '100%' }}>
+        <TileLayer url={TILE} attribution={ATTR} maxZoom={19} />
+        <InvalidateSize />
+        <FitBounds points={points} />
+        {destination && <Marker position={[destination.lat, destination.lng]} icon={icons.home} />}
+        {courier && <Marker position={[courier.lat, courier.lng]} icon={icons.courier} />}
+        {destination && courier && <Polyline positions={[[courier.lat, courier.lng], [destination.lat, destination.lng]]} pathOptions={{ color: '#0a9b50', weight: 4, dashArray: '8 8' }} />}
+      </MapContainer>
+      {children}
+    </div>
+  );
+}
+
+/** Admin uchun: ko'p nuqtali xarita (buyurtmalar va kuryerlar). */
+export function MultiMap({ markers, height = 420, onSelect }) {
+  const pts = markers.filter(m => m.lat != null);
+  return (
+    <div style={{ height, borderRadius: 16, overflow: 'hidden', border: '1px solid #e4ebe4' }}>
+      <MapContainer zoomAnimation={false} markerZoomAnimation={false} center={[KOSONSOY.lat, KOSONSOY.lng]} zoom={13} style={{ height: '100%', width: '100%' }}>
+        <TileLayer url={TILE} attribution={ATTR} maxZoom={19} />
+        <InvalidateSize />
+        {pts.length > 0 && <FitBounds points={pts} />}
+        {pts.map(m => <Marker key={m.key} position={[m.lat, m.lng]} icon={icons[m.icon] || icons.order} title={m.title} eventHandlers={onSelect ? { click: () => onSelect(m) } : undefined} />)}
+      </MapContainer>
+    </div>
+  );
+}
+
+/** Ikki nuqta orasidagi masofa (metr) — taxminiy vaqt uchun. */
+export function distanceM(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lng - a.lng) * r / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}

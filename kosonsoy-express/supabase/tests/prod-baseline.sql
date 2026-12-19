@@ -1,7 +1,7 @@
 -- Production public.orders jadvalining 2026-12-19 holatidagi nusxasi (db:inspect natijasi asosida)
 -- va 002 migratsiyasidan keyingi huquqlar. Faqat lokal testlar uchun.
--- CHECK cheklovi eng qattiq holat sifatida qabul qilingan (eski 5 ta holat) — 004 migratsiyasi
--- uni noma'lum nom bilan bo'lsa ham to'g'ri almashtira olishi tekshiriladi.
+-- 2026-12-19 da production'dan o'qilgan aniq tuzilish: status ustunida CHECK YO'Q,
+-- note/customer_name/phone NULL bo'lishi mumkin.
 
 create table public.orders (
   id             text primary key,
@@ -16,9 +16,7 @@ create table public.orders (
   payment_method text not null default 'cash',
   items          jsonb not null,
   total          bigint not null,
-  currency       text not null default 'UZS',
-  constraint orders_status_legacy_check
-    check (status in ('Qabul qilindi', 'Tayyorlanmoqda', 'Kuryerga topshirildi', 'Yetkazildi', 'Bekor qilindi'))
+  currency       text not null default 'UZS'
 );
 alter table public.orders enable row level security;
 revoke all on public.orders from anon, authenticated;

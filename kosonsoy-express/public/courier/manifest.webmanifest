@@ -1,0 +1,16 @@
+{
+  "name": "Kosonsoy Express — Kuryer",
+  "short_name": "KE Kuryer",
+  "description": "Kosonsoy Express kuryerlari uchun ilova: buyurtmalar, GPS kuzatuv, daromad.",
+  "start_url": "/courier/",
+  "scope": "/courier/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f6f1",
+  "theme_color": "#064c39",
+  "lang": "uz",
+  "icons": [
+    { "src": "/courier/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/courier/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

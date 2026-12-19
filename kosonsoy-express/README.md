@@ -1,182 +1,107 @@
-# Kosonsoy Express — MVP
+# Kosonsoy Express
 
-Kosonsoy uchun yetkazib berish platformasi.
+Kosonsoy tumani uchun yetkazib berish platformasi: **mijoz sayti**, **administrator paneli** va **kuryer PWA** — bitta backend va bitta Supabase bazasi.
 
-**Mijoz** saytga kiradi, mahsulotlarni ko'radi, savatga qo'shadi, ism, telefon va manzil kiritib buyurtma beradi, so'ng buyurtma holatini real vaqtda kuzatadi.
-
-**Admin** `/admin.html` sahifasida **email va parol** bilan kiradi (Supabase Auth). Buyurtmalarni ko'radi, holat bo'yicha filtrlaydi, mijozga qo'ng'iroq qiladi va buyurtma holatini o'zgartiradi. Har bir holat o'zgarishi kim tomonidan qilingani bilan `order_events` audit jurnaliga yoziladi.
-
-| Qism | Texnologiya | Hosting |
+| Interfeys | Manzil | Kim uchun |
 |---|---|---|
-| Frontend | Vite 8 + React 19 (`index.html`, `admin.html`) | **Vercel** |
-| Backend API | Node.js 22+ / Express 5 (`server/`) | **Render** |
-| Ma'lumotlar bazasi | Supabase PostgreSQL (`orders` jadvali) | **Supabase** |
+| Mijoz sayti | `/` | Katalog, savat, xaritadan manzil, buyurtma, jonli kuzatuv, profil |
+| Admin panel | `/admin.html` | Buyurtmalar, kuryerlar, jonli xarita, katalog va narxlar, statistika |
+| Kuryer PWA | `/courier/` | Kirish/ro‘yxatdan o‘tish, buyurtma qabul/rad, GPS, PIN, daromad |
+| API | `https://kosonsoy-express-api.onrender.com` | Express 5, Node 22 |
 
 ```
-Brauzer ──► Vercel (frontend) ──fetch──► Render (Express API) ──service_role──► Supabase
+Brauzer ── Vercel (3 ta sahifa) ──HTTPS + JWT──► Render (Express API) ──TLS, kosonsoy_api roli──► Supabase Postgres
+                    └── Supabase Auth (faqat kirish, publishable kalit)          └── Supabase Auth Admin / Storage (secret kalit)
 ```
 
-Supabase kaliti **faqat Render serverida** turadi. Frontend bazaga to'g'ridan-to'g'ri ulanmaydi.
+- Frontend bazaga **to‘g‘ridan-to‘g‘ri ulanmaydi**: barcha jadvallarda RLS yoqilgan, `anon`/`authenticated` uchun huquq yo‘q.
+- Backend Postgres'ga alohida cheklangan **`kosonsoy_api`** roli bilan ulanadi (buyurtmalarni o‘chira olmaydi, `auth`/`storage` sxemalariga kira olmaydi).
+- Rollar faqat serverda aniqlanadi: `staff` (admin), `couriers` (kuryer va holati), qolganlar — mijoz.
 
----
+## Buyurtma holatlari
 
-## Lokal ishga tushirish
+```
+Qabul qilindi → Tayyorlanmoqda → Kuryerga biriktirildi → Kuryer qabul qildi → Kuryer yo‘lga chiqdi
+→ Yetkazilmoqda (kuryer 300 m ichiga kirganda avtomatik) → Yetkazildi (faqat to‘g‘ri PIN bilan)
+Istalgan bosqichda: Bekor qilindi        (eski buyurtmalardagi "Kuryerga topshirildi" saqlanadi)
+```
 
-Talab: Node.js 22.9 yoki undan yangi versiya.
+| Kim | Nima qila oladi |
+|---|---|
+| Admin | Qabul qilindi ↔ Tayyorlanmoqda, kuryerga biriktirish/olib qo‘yish, bekor qilish, kuryersiz “qo‘lda yetkazildi”, PIN urinishlarini tiklash |
+| Kuryer | Faqat o‘ziga biriktirilgan buyurtma: qabul / rad, yo‘lga chiqdim, yetib keldim, PIN bilan yetkazdim |
+| Tizim | Kuryer 300 m ichida → “Yetkazilmoqda”; Payme to‘lovi tasdiqlansa → `paid` |
+
+Qoidalar bazada ham himoyalangan: bitta kuryerda va bitta buyurtmada bir vaqtda faqat **bitta faol** biriktirish (partial unique index). PIN 5 marta xato kiritilsa bloklanadi. Kuryerga har bir yetkazilgan buyurtma uchun admin belgilagan qat’iy summa yoziladi; bekor qilinganlarga daromad yo‘q.
+
+## GPS va maxfiylik
+- Kuryer GPS’i **faqat qabul qilingan faol buyurtma** paytida yuboriladi; buyurtma tugashi yoki bekor bo‘lishi bilan to‘xtaydi (server ham qabul qilmaydi).
+- Mijoz kuryerni faqat “Kuryer yo‘lga chiqdi / Yetkazilmoqda” holatlarida ko‘radi; kuryer telefoni mijozga ko‘rsatilmaydi.
+- Kuryer mijoz ism/telefonini faqat buyurtmani qabul qilgandan keyin ko‘radi.
+- GPS tarixi **30 kun** saqlanadi, so‘ng backend avtomatik o‘chiradi.
+- **PWA cheklovi:** brauzer fon rejimida GPS ni to‘xtatadi. Kuryer ilovani ochiq qoldirishi kerak (ilova ekranni Wake Lock bilan yoniq ushlaydi, internet uzilsa nuqtalar navbatda saqlanadi).
+
+## Lokal ishlab chiqish
 
 ```powershell
 npm install
-copy .env.example .env      # qiymatlarni to'ldiring (Supabase'siz ham ishlaydi — pastga qarang)
-npm run dev:api             # 1-terminal: API → http://localhost:4000
-npm run dev                 # 2-terminal: sayt → http://localhost:5173
+copy .env.example .env        # DATABASE_URL, SUPABASE_* to'ldiring (staging tavsiya etiladi)
+npm run dev:api               # API → http://localhost:4000
+npm run dev                   # Sayt → http://localhost:5173 (/admin.html, /courier/)
 ```
-
-Admin panel manzili: `http://localhost:5173/admin.html`.
-
-- `.env` da Supabase belgilanmagan bo'lsa, server **xotira rejimida** ishlaydi: buyurtmalar server to'xtaganda yo'qoladi (faqat sinov uchun).
-- `ADMIN_KEY` bo'sh bo'lsa, server vaqtinchalik kalit yaratib, uni terminalga chiqaradi.
-- `start-dev.bat` ikkala terminalni bir yo'la ochadi.
 
 ### Testlar
-
 ```powershell
-npm test                                   # API va xavfsizlik testlari (33 ta), bazasiz ishlaydi
-npm run build                              # production build
-npm run smoke -- http://localhost:4000     # buyurtma jarayonini boshidan oxirigacha tekshiradi
+npm test          # 72 ta backend testi (lokal PostgreSQL ichida, production huquqlari bilan)
+npm run test:db   # migratsiya testlari (production nusxasida, 10 ta buyurtma saqlanishi tekshiriladi)
+npm run build
 ```
+Testlar `supabase/tests/` dagi lokal PostgreSQL’dan foydalanadi — tarmoqqa va Supabase’ga ulanmaydi.
 
-`npm run smoke` `.env` dagi `ADMIN_KEY` ni ishlatadi va admin qadamlarini ham tekshiradi. Test buyurtma oxirida "Bekor qilindi" holatiga o'tkaziladi.
+## Ma’lumotlar bazasi (Supabase)
 
----
+| Migratsiya | Nima qiladi |
+|---|---|
+| 001–002 | Dastlabki `orders` va service_role huquqlari (bajarilgan) |
+| 003 | `staff` (adminlar), `order_events` (audit) |
+| 004 | Holat CHECK (eski qiymatlar saqlanadi), `profiles`, `addresses`, `couriers`, `delivery_assignments`, `courier_locations`, `app_settings`; `orders` ga yangi ixtiyoriy ustunlar |
+| 005 | `categories`, `restaurants`, `products` + mavjud katalog (ID va narxlar o‘zgarmagan) |
+| 006 | `notifications` (jurnal, dedupe, retry), `push_subscriptions`, `payments` |
+| 007 | `kosonsoy_api` roli va minimal huquqlar; `avatars`, `catalog` Storage bucketlari |
 
-## Deploy — qadamma-qadam
+Barcha migratsiyalar faqat **qo‘shadi** (mavjud qatorlar o‘zgarmaydi), “fail-fast” (jadval allaqachon bo‘lsa — hech narsa qilinmaydi). Ular `scripts/db.mjs` orqali bajariladi; production’ga yozish faqat `--approved-by-owner` bayrog‘i bilan.
 
-### 0. GitHub
+`kosonsoy_api` paroli migratsiyada **yo‘q** — alohida o‘rnatiladi va faqat Render’dagi `DATABASE_URL` da saqlanadi.
 
-Repozitoriy: `Stormwebdev/kosonsoy-express1`, branch `master`. Tuzilishi:
+## Admin va kuryer yaratish
 
+**Birinchi admin:** Supabase → Authentication → Users → *Add user* (yoki `POST /api/auth/register`), so‘ng:
+```sql
+insert into public.staff (user_id, role, full_name)
+select id, 'admin', 'Ism Familiya' from auth.users where email = '<email>';
 ```
-/                      ← repozitoriy ildizi
-├── render.yaml        ← Render Blueprint (ildizda bo'lishi shart)
-└── kosonsoy-express/  ← loyiha kodi (Render rootDir va Vercel Root Directory)
-```
+Admin `/admin.html` da email va parol bilan kiradi. `ADMIN_KEY` — vaqtinchalik zaxira (`ADMIN_KEY_FALLBACK=false` bilan o‘chiriladi).
 
-`.gitignore` `.env`, `node_modules`, `dist` va `server/data/` ni chiqarib tashlaydi. **`.env` hech qachon GitHub'ga yuklanmasin.**
+**Kuryerlar:**
+- *Tashqi kuryer:* `/courier/` → “Kuryer bo‘lish” → admin panel → Kuryerlar → **Tasdiqlash**. Tasdiqlanmaguncha buyurtma ololmaydi.
+- *O‘zimizning kuryer:* admin panel → Kuryerlar → **+ O‘zimizning kuryer** (darhol tasdiqlangan, vaqtinchalik parol bilan).
+- Admin kuryerni istalgan vaqt bloklashi mumkin (faol buyurtmasi bo‘lmasa).
 
-### 1. Supabase
+## Muhit o‘zgaruvchilari
+To‘liq ro‘yxat va izohlar: [.env.example](.env.example). Render’da (backend): `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `ALLOWED_ORIGINS`, `PUBLIC_SITE_URL`, `ADMIN_KEY`, `ADMIN_KEY_FALLBACK`, `VAPID_*`, ixtiyoriy `ESKIZ_*`, `PAYME_*`, `GOOGLE_AUTH_ENABLED`. Vercel’da (frontend): faqat `VITE_API_URL`.
 
-1. [supabase.com](https://supabase.com) → New project. Region sifatida Yevropaga eng yaqinini tanlang.
-2. **SQL Editor** → [supabase/migrations/001_create_orders.sql](supabase/migrations/001_create_orders.sql) ichidagi SQL'ni joylab, **Run** ni bosing. Bu skript faqat yangi jadval yaratadi va RLS'ni yoqadi.
-3. **Project Settings → API** sahifasidan ikki qiymatni oling:
-   - `Project URL` → `SUPABASE_URL`;
-   - `service_role` kaliti (yoki yangi **Secret key** `sb_secret_...`) → `SUPABASE_SERVICE_ROLE_KEY`.
+## API (qisqacha)
+- **Ommaviy:** `GET /api/health`, `/api/config`, `/api/catalog`, `POST /api/orders`, `GET /api/orders/:publicId`, `POST /api/auth/register`, `/api/auth/register-courier`, `GET /api/geo/reverse`
+- **Mijoz (JWT):** `/api/me` (profil, `PUT /api/me/avatar`), `/api/me/addresses`, `/api/me/orders`, `/api/me/orders/claim`, `/api/me/notifications`, `/api/me/push-subscriptions`
+- **Kuryer (JWT + tasdiqlangan):** `/api/courier/me`, `/me/online`, `/current`, `/assignments/:id/{accept,reject,depart,arriving,deliver}`, `/location`, `/history`, `/stats`, `/notifications`
+- **Admin (JWT + staff yoki zaxira kalit):** `/api/admin/orders[/:id]`, `/orders/:id/{assign,unassign,reset-pin}`, `/live`, `/couriers`, `/catalog`, `/products`, `/restaurants`, `/categories`, `/uploads`, `/settings`, `/stats`, `/notifications`
+- **Payme:** `POST /api/payments/payme` (Merchant API, Basic auth)
 
-   Bu kalit bazaga to'liq kirish huquqini beradi. Uni faqat Render paneliga va lokal `.env` ga yozing.
-
-### 2. Render (backend)
-
-1. [render.com](https://render.com) → **New → Blueprint** → repozitoriyni tanlang. Ildizdagi `render.yaml` avtomatik o'qiladi; u `rootDir: kosonsoy-express` orqali loyiha papkasini ko'rsatadi.
-2. So'ralgan qiymatlarni kiriting:
-   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — 1-qadamdan;
-   - `ALLOWED_ORIGINS` — Vercel domeni (3-qadamdan keyin aniq bo'ladi; vaqtincha `https://example.com` deb yozib, keyin almashtiring).
-3. `ADMIN_KEY` ni Render o'zi yaratadi. Uni **Environment** bo'limida ko'rasiz: shu kalit bilan admin panelga kirasiz.
-4. Deploy tugagach, `https://<servis-nomi>.onrender.com/api/health` manzili `{"ok":true,"database":"ok"}` qaytarishi kerak.
-
-**Bepul tarif:** 15 daqiqa so'rov bo'lmasa, server uxlaydi va birinchi so'rov taxminan 30–60 soniya kutadi. Doimiy ishlashi uchun Starter tarifiga o'ting.
-
-### 3. Vercel (frontend)
-
-1. [vercel.com](https://vercel.com) → **Add New → Project** → repozitoriy. **Root Directory: `kosonsoy-express`** (majburiy). Framework: Vite ([vercel.json](vercel.json) tayyor).
-2. **Environment Variables:** `VITE_API_URL` = `https://<servis-nomi>.onrender.com` (oxirida `/` bo'lmasin).
-3. **Deploy** ni bosing. Hosil bo'lgan domenni (masalan `https://kosonsoy-express.vercel.app`) Render'dagi `ALLOWED_ORIGINS` ga yozing va Render servisini qayta ishga tushiring. Bir nechta domen bo'lsa, ularni vergul bilan ajrating.
-
-### 4. Tekshirish
-
-```powershell
-$env:ADMIN_KEY="<Render'dagi ADMIN_KEY>"
-$env:SMOKE_ORIGIN="https://kosonsoy-express.vercel.app"
-npm run smoke -- https://<servis-nomi>.onrender.com
-```
-
-So'ng saytda bitta buyurtma bering va `https://<vercel-domen>/admin.html` da uning holatini o'zgartiring. Mijozning kuzatish sahifasi 15 soniya ichida yangilanadi.
-
----
-
-## Admin kirishi (1-bosqich)
-
-| Usul | Qachon | Qanday ishlaydi |
+## Tashqi xizmatlar (hisob kerak)
+| Funksiya | Holat | Nima kerak |
 |---|---|---|
-| **Email + parol** (asosiy) | Doim | Supabase Auth → `Authorization: Bearer <JWT>`. Backend tokenni `getClaims()` bilan tekshiradi (imzo + muddat), so'ng `public.staff` jadvalidan faol `admin` ekanini tasdiqlaydi (30 s kesh). Anonim va staff'da yo'q foydalanuvchilar → 403. |
-| **ADMIN_KEY** (zaxira) | `ADMIN_KEY_FALLBACK=true` bo'lsa | Eski `x-admin-key` header. Audit jurnalida `admin_key` deb belgilanadi. Email kirish production'da tekshirilgach o'chiriladi. |
-
-- Sessiya `sessionStorage` da saqlanadi (brauzer oynasi yopilganda o'chadi).
-- Token, parol va kalitlar logga yozilmaydi.
-- **Yangi admin qo'shish:** Supabase → Authentication → Users → *Add user*, so'ng [003 migratsiyasi](supabase/migrations/003_staff_and_order_events.sql) oxiridagi `insert into public.staff …` buyrug'i.
-- **Adminni o'chirish:** `update public.staff set is_active = false …` (30 soniya ichida kuchga kiradi).
-- **Supabase Auth sozlamalari:** Email provider yoqilgan; *Allow new users to sign up* va *Anonymous sign-ins* — o'chiq (keyingi bosqichlargacha).
-
-### 1-bosqichni production'ga chiqarish tartibi
-1. Supabase SQL Editor: `supabase/inspect_phase1.sql` (oldin) → `003_staff_and_order_events.sql` → `inspect_phase1.sql` (keyin).
-2. Admin foydalanuvchini yaratish va `staff` ga qo'shish.
-3. **Avval Render** (backend): `ADMIN_KEY_FALLBACK=true` qoladi — eski admin panel ishlashda davom etadi.
-4. **Keyin Vercel** (frontend): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` qo'shiladi.
-5. Production'da email bilan kirish tekshiriladi; faqat shundan keyin `ADMIN_KEY_FALLBACK=false`.
-
-## Muhit o'zgaruvchilari
-
-| Nomi | Qayerda | Maxfiymi | Tavsif |
-|---|---|---|---|
-| `ADMIN_KEY` | Render | ✅ | Zaxira admin kaliti, kamida 24 belgi. `ADMIN_KEY_FALLBACK=true` bo'lsa majburiy. |
-| `ADMIN_KEY_FALLBACK` | Render | — | `true` (standart) / `false` — kalit bilan kirishni o'chirish |
-| `SUPABASE_URL` | Render | — | Supabase loyiha manzili |
-| `SUPABASE_SERVICE_ROLE_KEY` | Render | ✅✅ | Faqat server. Frontendga yoki GitHub'ga **hech qachon** qo'yilmaydi. |
-| `ALLOWED_ORIGINS` | Render | — | CORS ruxsat berilgan frontend domenlari, vergul bilan |
-| `NODE_ENV` | Render | — | `production` |
-| `VITE_API_URL` | Vercel | — (ochiq) | Backend manzili. Brauzerga chiqadi, shuning uchun bu yerga maxfiy narsa yozilmaydi. |
-| `VITE_SUPABASE_URL` | Vercel | — (ochiq) | Admin email kirishi uchun |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Vercel | — (ochiq) | Faqat publishable kalit. Secret/service_role berilsa, `vite build` xato bilan to'xtaydi. |
-
-## API
-
-| Metod | Yo'l | Kirish | Tavsif |
-|---|---|---|---|
-| GET | `/api/health` | ochiq | Server va baza holati |
-| GET | `/api/statuses` | ochiq | Buyurtma holatlari ro'yxati |
-| POST | `/api/orders` | ochiq, 10/daq/IP | `{items:[{id,qty}], phone, address, customerName?, note?, paymentMethod:'cash'}`. Narx serverdagi katalogdan hisoblanadi. |
-| GET | `/api/orders/:publicId` | ochiq (maxfiy UUID) | Mijoz o'z buyurtmasini kuzatadi |
-| GET | `/api/admin/me` | admin | Joriy admin (`authType`, `email`, `role`) |
-| GET | `/api/admin/orders?status=` | admin | Buyurtmalar ro'yxati (oxirgi 500 tasi) |
-| PATCH | `/api/admin/orders/:id` | admin | `{status}`: holatni o'zgartirish + `order_events` audit yozuvi |
-
-"admin" = `Authorization: Bearer <Supabase JWT>` (staff jadvalidagi faol admin) yoki zaxira `x-admin-key`.
-
-Holatlar: `Qabul qilindi` → `Tayyorlanmoqda` → `Kuryerga topshirildi` → `Yetkazildi`, yoki `Bekor qilindi`.
-
-## Tuzilma
-
-```
-src/main.jsx              mijoz ilovasi
-src/admin.js, admin.html  admin panel
-src/data/catalog.js       mahsulotlar katalogi (frontend + backend uchun umumiy)
-server/index.js           ishga tushirish, env tekshiruvi
-server/app.js             Express marshrutlari, CORS, rate limit, audit
-server/auth.js            admin autentifikatsiyasi (Supabase JWT + staff, ADMIN_KEY zaxirasi)
-server/orders.js          validatsiya va narx hisoblash
-server/store/             supabase.js (production), memory.js (test/lokal)
-server/test/              API testlari
-supabase/migrations/      SQL
-scripts/smoke.mjs         end-to-end tekshiruv
-```
-
-Mahsulot qo'shish yoki narxni o'zgartirish uchun [src/data/catalog.js](src/data/catalog.js) faylini tahrirlang. Keyin Vercel ham, Render ham qayta deploy qilinishi kerak, chunki ikkalasi bitta katalogni ishlatadi.
-
-## Hali qilinmagan ishlar (MVP chegaralari)
-
-- **Onlayn to'lov:** Uzcard/Humo ulanmagan; hozircha faqat kuryerga naqd to'lov.
-- **Mijoz akkaunti:** SMS/OTP orqali kirish va buyurtmalar tarixi yo'q. Kuzatish faqat oxirgi buyurtma uchun, o'sha brauzerda ishlaydi.
-- **Katalog boshqaruvi:** mahsulotlar kodda saqlanadi; admin orqali qo'shish/tahrirlash imkoni yo'q.
-- **Bildirishnomalar:** yangi buyurtma kelganda adminga Telegram yoki SMS xabari yuborilmaydi; admin panel 30 soniyada o'zi yangilanadi.
-- **Kuryer:** xarita, GPS va kuryer ilovasi yo'q (xarita bezak sifatida).
-- **Dorixona:** real dori savdosi uchun litsenziya kerak. Mahsulot rasmlari Unsplash'dan olinadi.
-- **Admin kirishi:** bitta umumiy kalit. Bir nechta xodim ishlasa, Supabase Auth asosidagi rollar kerak bo'ladi.
-- **Rate limit:** server xotirasida saqlanadi (bitta instans uchun yetarli).
+| Google orqali kirish | Kod tayyor, o‘chiq | Google Cloud OAuth client → Supabase Google provider → `GOOGLE_AUTH_ENABLED=true` |
+| SMS (Eskiz.uz) va telefonni tasdiqlash | Kod tayyor, o‘chiq | Eskiz hisobi va tasdiqlangan shablonlar → `ESKIZ_*` |
+| Karta to‘lovi (Payme) | Kod tayyor, sandbox testlari o‘tgan, o‘chiq | Payme merchant shartnomasi → `PAYME_*` |
+| Parolni tiklash xati | Ishlamaydi | Custom SMTP (masalan, Resend) — Supabase standart pochtasi mijozlarga xat yubormaydi |
+| Xarita | OpenStreetMap | Og‘ir tijoriy yuklamada o‘z plitka provayderiga o‘tish (OSM qoidasi) |

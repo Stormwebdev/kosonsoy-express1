@@ -1,8 +1,9 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { productById } from '../src/data/catalog.js';
+import { S, STATUSES } from './statuses.js';
+import { inBbox, isLatLng } from './geo.js';
 
-export const STATUSES = ['Qabul qilindi', 'Tayyorlanmoqda', 'Kuryerga topshirildi', 'Yetkazildi', 'Bekor qilindi'];
-export const PAYMENT_METHODS = ['cash'];
+export { STATUSES };
+export const PAYMENT_METHODS = ['cash', 'payme'];
 const MAX_LINES = 30;
 const MAX_QTY = 50;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,8 +18,9 @@ export function newOrderNumber() {
   for (let i = 0; i < 7; i++) s += ID_ALPHABET[randomInt(ID_ALPHABET.length)];
   return s;
 }
+export const newPin = () => String(randomInt(0, 10000)).padStart(4, '0');
 
-const text = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+export const text = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
 
 /** Normalizes an Uzbek phone number to +998XXXXXXXXX; returns null if invalid. */
 export function normalizePhone(value) {
@@ -29,10 +31,12 @@ export function normalizePhone(value) {
 }
 
 /**
- * Validates client input and builds an order. Prices and names come from the
- * server-side catalog only; whatever the client sent for them is ignored.
+ * Mijoz kiritgan ma'lumotlarni tekshiradi va buyurtma yaratadi.
+ * Narx va nomlar FAQAT serverdagi katalogdan (productsById) olinadi; mijoz yuborgan narx e'tiborga olinmaydi.
+ * @param {object} input
+ * @param {{ productsById: Map<number, object>, bbox: object, paymentMethods: string[] }} ctx
  */
-export function buildOrder(input) {
+export function buildOrder(input, { productsById, bbox, paymentMethods = ['cash'] }) {
   if (!input || typeof input !== 'object') throw new ValidationError('So‘rov formati noto‘g‘ri.');
   if (!Array.isArray(input.items) || input.items.length < 1) throw new ValidationError('Savat bo‘sh bo‘lmasligi kerak.');
   if (input.items.length > MAX_LINES) throw new ValidationError('Savatda juda ko‘p mahsulot bor.');
@@ -40,15 +44,16 @@ export function buildOrder(input) {
   const merged = new Map();
   for (const raw of input.items) {
     const id = Number(raw?.id), qty = Number(raw?.qty);
-    const product = productById.get(id);
+    const product = productsById.get(id);
     if (!product) throw new ValidationError('Savatdagi mahsulot topilmadi. Savatni yangilang.');
+    if (!product.isAvailable) throw new ValidationError(`“${product.name}” hozircha mavjud emas. Uni savatdan olib tashlang.`);
     if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) throw new ValidationError('Mahsulot miqdori noto‘g‘ri.');
     merged.set(id, (merged.get(id) || 0) + qty);
   }
   const items = [...merged].map(([id, qty]) => {
     if (qty > MAX_QTY) throw new ValidationError('Mahsulot miqdori noto‘g‘ri.');
-    const p = productById.get(id);
-    return { id, name: p.name, price: p.price, qty };
+    const p = productsById.get(id);
+    return { id, name: p.name, price: p.price, qty, restaurantId: p.restaurantId };
   });
 
   const address = text(input.address, 500);
@@ -56,27 +61,40 @@ export function buildOrder(input) {
   const phone = normalizePhone(input.phone);
   if (!phone) throw new ValidationError('Telefon raqamini to‘g‘ri kiriting (masalan: +998 90 123 45 67).');
   const paymentMethod = input.paymentMethod ?? 'cash';
-  if (!PAYMENT_METHODS.includes(paymentMethod)) throw new ValidationError('Bu to‘lov usuli hozircha mavjud emas.');
+  if (!paymentMethods.includes(paymentMethod)) throw new ValidationError('Bu to‘lov usuli hozircha mavjud emas.');
+
+  let lat = null, lng = null;
+  if (input.location != null) {
+    lat = Number(input.location.lat); lng = Number(input.location.lng);
+    if (!isLatLng(lat, lng)) throw new ValidationError('Xaritadagi nuqta noto‘g‘ri.');
+    if (!inBbox(bbox, lat, lng)) throw new ValidationError('Bu manzil yetkazib berish hududidan tashqarida (Kosonsoy tumani).');
+  }
 
   return {
     id: newOrderNumber(),
     publicId: randomUUID(),
-    status: STATUSES[0],
+    status: S.NEW,
     customerName: text(input.customerName, 100) || 'Mehmon',
     phone,
     address,
     note: text(input.note, 500),
     paymentMethod,
+    paymentStatus: paymentMethod === 'cash' ? 'not_required' : 'pending',
     items,
     total: items.reduce((sum, i) => sum + i.price * i.qty, 0),
     currency: 'UZS',
-    createdAt: new Date().toISOString(),
-    updatedAt: null,
+    deliveryLat: lat,
+    deliveryLng: lng,
+    deliveryPin: newPin(),
   };
 }
 
-/** What a customer may see about their own order (looked up by secret publicId). */
+/** Mijozning o'z buyurtmasi (maxfiy publicId orqali). PIN faqat mijozga ko'rsatiladi. */
 export const publicView = o => ({
   id: o.id, publicId: o.publicId, status: o.status, createdAt: o.createdAt, updatedAt: o.updatedAt,
-  address: o.address, items: o.items, total: o.total, currency: o.currency, paymentMethod: o.paymentMethod,
+  address: o.address, items: o.items, total: o.total, currency: o.currency,
+  paymentMethod: o.paymentMethod, paymentStatus: o.paymentStatus,
+  location: o.deliveryLat != null ? { lat: o.deliveryLat, lng: o.deliveryLng } : null,
+  deliveryPin: o.status === S.DELIVERED || o.status === S.CANCELLED ? null : o.deliveryPin ?? null,
+  deliveredAt: o.deliveredAt ?? null,
 });

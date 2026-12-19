@@ -7,7 +7,7 @@ services:
     name: kosonsoy-express-api
     runtime: node
     rootDir: kosonsoy-express
-    plan: free
+    plan: free # jonli GPS uchun "starter" tavsiya etiladi (bepul tarif 15 daqiqada uxlaydi)
     region: frankfurt
     buildCommand: npm ci --omit=dev
     startCommand: node server/index.js
@@ -19,10 +19,34 @@ services:
       - key: NODE_VERSION
         value: "22"
       - key: ADMIN_KEY
-        generateValue: true # Render tasodifiy kuchli kalit yaratadi; uni Render panelidan ko'rasiz
+        generateValue: true
+      - key: ADMIN_KEY_FALLBACK
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
       - key: ALLOWED_ORIGINS
-        sync: false # masalan: https://kosonsoy-express.vercel.app
+        sync: false
+      - key: PUBLIC_SITE_URL
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: GOOGLE_AUTH_ENABLED
+        value: "false"
+      - key: ESKIZ_EMAIL
+        sync: false
+      - key: ESKIZ_PASSWORD
+        sync: false
+      - key: PAYME_MERCHANT_ID
+        sync: false
+      - key: PAYME_KEY
+        sync: false

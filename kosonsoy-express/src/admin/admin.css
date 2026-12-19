@@ -1,0 +1,44 @@
+/* Admin panel — mavjud yashil uslub asosida */
+:root{font-family:Inter,system-ui,Arial;color:#18392d;background:#f3f6f1}*{box-sizing:border-box}body{margin:0}
+.wrap{max-width:1240px;margin:24px auto;padding:0 16px 60px}
+.top{background:#064c39;color:#fff;border-radius:20px;padding:22px 24px;display:flex;justify-content:space-between;align-items:center;gap:15px}
+.top h1{margin:0;font-size:24px}.top p{margin:6px 0 0;color:#d3e8dc;font-size:13px}
+.panel{background:#fff;border:1px solid #e4ebe4;border-radius:18px;padding:18px;margin-top:16px;box-shadow:0 8px 30px #173c2410}
+.panel h2{margin:0 0 10px;font-size:19px}.panel h3{margin:14px 0 8px;font-size:15px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}
+input,button,select,textarea{font:inherit;border-radius:11px;padding:10px 12px;border:1px solid #dce5dc;background:#fff;color:inherit}
+input,select{min-width:150px}textarea{width:100%;min-height:70px}
+label{display:grid;gap:5px;font-size:12px;font-weight:700;color:#47604f;margin:6px 0}
+label.check{display:flex;align-items:center;gap:8px}label.check input{min-width:0}
+button{background:#07543f;color:#fff;border:0;font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}
+button.ghost{background:#eef4ee;color:#07543f}button.ghost.light{background:#ffffff22;color:#fff}
+button.danger{background:#b42318}button.ok-btn{background:#e6f6ec;color:#087443}
+.file-btn{background:#ffc928;color:#063c2b;padding:10px 14px;border-radius:11px;cursor:pointer;font-weight:800}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #edf1ed;font-size:13px;vertical-align:top}th{color:#708077;font-weight:700}
+tr.click{cursor:pointer}tr.click:hover{background:#f6faf6}tr.dim{opacity:.5}
+td.addr{max-width:260px}
+.scroll{overflow:auto}
+.muted{color:#728078;font-size:12px}.error{color:#b42318}.warn{background:#fff6d6;color:#5c4400;padding:10px 14px;border-radius:12px;font-size:13px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}
+.tabs button{background:#fff;color:#38554a;border:1px solid #e4ebe4}.tabs button.active{background:#07543f;color:#fff;border-color:#07543f}
+.badge{display:inline-block;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:800;white-space:nowrap}
+.badge.ok{background:#e6f6ec;color:#087443}.badge.bad{background:#fdecea;color:#b42318}.badge.new{background:#fff6d6;color:#7a5a00}.badge.mid{background:#e7f0ff;color:#1d4ea8}
+.drawer-bg{position:fixed;inset:0;background:#06231c99;z-index:2000;display:flex;justify-content:flex-end}
+.drawer{background:#fff;width:min(640px,100%);height:100%;overflow:auto;padding:20px;box-shadow:-10px 0 40px #0003}
+.drawer h2{margin:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.actions{background:#f6faf6;border-radius:14px;padding:12px;margin-top:12px}.actions h3{margin-top:0}
+.timeline{list-style:none;padding:0;margin:0}.timeline li{padding:7px 0;border-bottom:1px dashed #e4ebe4;font-size:13px}
+.card-form{background:#f6faf6;border-radius:14px;padding:14px;margin:10px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.card{background:#f6faf6;border-radius:14px;padding:14px;display:grid;gap:6px}.card b{font-size:20px;color:#07543f}
+.bars{display:flex;align-items:flex-end;gap:4px;height:170px;overflow-x:auto;padding-top:10px}
+.bars div{flex:1;min-width:16px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
+.bars i{display:block;width:100%;background:linear-gradient(#0a9b50,#07543f);border-radius:6px 6px 0 0;min-height:2px}.bars span{font-size:9px;color:#728078}
+.thumb{width:44px;height:44px;object-fit:cover;border-radius:10px}.thumb-lg{max-width:220px;max-height:140px;border-radius:12px;margin-top:8px}
+.chips-row{display:flex;gap:8px;flex-wrap:wrap}
+.flash{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:14px;color:#fff;font-weight:700;z-index:3000;box-shadow:0 10px 30px #0003}
+.flash.success{background:#07543f}.flash.error{background:#b42318}
+.ke-pin{background:transparent;border:0}
+details summary{cursor:pointer;margin-top:12px}
+@media(max-width:700px){.top{flex-direction:column;align-items:flex-start}.grid2{grid-template-columns:1fr}input,select{min-width:0;width:100%}.drawer{padding:14px}}
