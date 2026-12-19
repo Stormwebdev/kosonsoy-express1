@@ -1,21 +1,31 @@
 {
   "name": "kosonsoy-express",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.9"
+  },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "dev:api": "node server/index.js",
+    "dev:api": "node --env-file-if-exists=.env --watch server/index.js",
     "build": "vite build",
-    "start": "node server/index.js",
-    "preview": "vite preview --host 0.0.0.0"
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "node --test \"server/test/*.test.js\"",
+    "smoke": "node --env-file-if-exists=.env scripts/smoke.mjs",
+    "db:inspect": "node --env-file-if-exists=.env scripts/inspect-supabase.mjs"
   },
   "dependencies": {
-    "@vitejs/plugin-react": "latest",
-    "vite": "latest",
-    "react": "latest",
-    "react-dom": "latest",
-    "lucide-react": "^0.468.0"
+    "@supabase/supabase-js": "2.120.1",
+    "cors": "2.8.6",
+    "express": "5.3.0"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.3.1",
+    "lucide-react": "0.468.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.4.2"
+  }
 }

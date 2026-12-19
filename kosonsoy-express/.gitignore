@@ -1,5 +1,28 @@
 node_modules/
 dist/
+.vercel/
+*.log
+
+# Maxfiy kalitlar
 .env
-server/data/orders.json
-npm-debug.log*
+.env.*
+!.env.example
+
+# Eski JSON ombor (endi ishlatilmaydi, ichida test buyurtmalar bor)
+server/data/
+
+# Boshqa maxfiy fayllar
+*.pem
+*.key
+*.p12
+secrets.*
+service-account*.json
+supabase/.temp/
+supabase/.branches/
+
+# Tizim / muharrir fayllari
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.claude/

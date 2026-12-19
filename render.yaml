@@ -1,0 +1,28 @@
+# Render Blueprint — Kosonsoy Express backend (API).
+# Render Dashboard → New → Blueprint → shu repozitoriyni tanlang (fayl repozitoriy ildizida bo'lishi shart).
+# Loyiha kodi kosonsoy-express/ papkasida — rootDir shuni bildiradi.
+# Maxfiy qiymatlar (sync: false) Render panelida qo'lda kiritiladi, GitHub'ga yozilmaydi.
+services:
+  - type: web
+    name: kosonsoy-express-api
+    runtime: node
+    rootDir: kosonsoy-express
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/index.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: ADMIN_KEY
+        generateValue: true # Render tasodifiy kuchli kalit yaratadi; uni Render panelidan ko'rasiz
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false # masalan: https://kosonsoy-express.vercel.app

@@ -6,5 +6,5 @@ if not exist node_modules (
 )
 call npm run build
 if errorlevel 1 pause & exit /b 1
-node server/index.js
+call npm start
 pause
