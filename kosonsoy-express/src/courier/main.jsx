@@ -146,12 +146,22 @@ function History({ auth }) {
 }
 
 function Earnings({ auth }) {
-  const [s, setS] = useState(null);
-  useEffect(() => { (async () => setS(await request('/api/courier/stats', { token: await auth.token() }).catch(() => null)))(); }, [auth]);
+  const [s, setS] = useState(null), [err, setErr] = useState('');
+  useEffect(() => { (async () => { try { setS(await request('/api/courier/stats', { token: await auth.token() })); } catch (e) { setErr(e.message); } })(); }, [auth]);
+  if (err) return <div className="c-card"><p className="c-err">{err}</p></div>;
   if (!s) return <p className="c-muted">Yuklanmoqda…</p>;
   return <>
+    {s.currentFee === 0 && <div className="c-card c-warn">⚠ Administrator hali har bir yetkazish uchun to‘lov summasini belgilamagan — shuning uchun daromad 0 so‘m ko‘rinadi. Administrator bilan bog‘laning.</div>}
+    <div className="c-card c-balance">
+      <div><span className="c-muted">Kutilayotgan to‘lov</span><b>{money(s.pending ?? s.total.earning)}</b></div>
+      <div><span className="c-muted">To‘langan</span><b>{money(s.paid ?? 0)}</b></div>
+    </div>
     <div className="c-grid">{[['Bugun', s.today], ['7 kun', s.week], ['30 kun', s.month], ['Jami', s.total]].map(([l, v]) => <div key={l} className="c-card c-stat"><span className="c-muted">{l}</span><b>{money(v.earning)}</b><span>{v.count} ta yetkazish</span></div>)}</div>
-    <div className="c-card"><p>Har bir yetkazilgan buyurtma uchun hozirgi to‘lov: <b>{money(s.currentFee)}</b></p><p className="c-muted">Bekor qilingan va rad etilgan buyurtmalar uchun daromad hisoblanmaydi. Rad etilganlar: {s.rejected}</p></div>
+    <div className="c-card"><p>Har bir yetkazilgan buyurtma uchun hozirgi to‘lov: <b>{money(s.currentFee)}</b></p><p className="c-muted">Daromad faqat buyurtma PIN kod bilan tasdiqlanib yetkazilganda yoziladi (har buyurtma — bir marta). Bekor qilingan va rad etilganlar hisoblanmaydi. Rad etilganlar: {s.rejected}</p></div>
+    <div className="c-card"><h2>To‘lovlar tarixi</h2>
+      {!s.payoutsEnabled ? <p className="c-muted">To‘lovlar tarixi tez orada ko‘rinadi.</p> : s.payouts.length === 0 ? <p className="c-muted">Hali to‘lov qayd etilmagan.</p> :
+        s.payouts.map(p => <div key={p.id} className="c-row c-pay"><div><b>{money(p.amount)}</b>{p.note && <p className="c-muted">{p.note}</p>}</div><span className="c-muted">{fmtDate(p.paidAt)}</span></div>)}
+    </div>
   </>;
 }
 

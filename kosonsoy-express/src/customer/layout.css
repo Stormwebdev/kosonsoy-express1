@@ -1,0 +1,116 @@
+/* Kosonsoy Express — responsive layout tuzatishlari (ildiz sabablar bo'yicha, overflow yashirilmaydi).
+   1) Mobil layout endi 1023px gacha (style.css/extra.css da 760 → 1023): planshet va telefondagi
+      "Desktop sayt" rejimida desktop sidebar kontentni siqmaydi.
+   2) Grid/flex bolalariga min-width:0 — uzun matn konteynerni kengaytirmaydi.
+   3) Sarlavha :has() ga bog'liq emas (eski WebView/Telegram brauzerida ustma-ust tushmasdi). */
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+img, video, svg { max-width: 100%; }
+.main-content { min-width: 0; }
+.main-content > * { min-width: 0; }
+.product-grid > *, .restaurant-grid > *, .category-grid > *, .category-large-grid > *, .cart-layout > *, .restaurant-list > * { min-width: 0; }
+
+/* ---------- Sarlavha: oddiy oqimda (absolute emas) ---------- */
+.page-head, .page-head:has(.head-title) { margin-bottom: 8px; }
+.head-title { position: static; margin: 0 0 18px; }
+.head-title h1 { overflow-wrap: anywhere; }
+
+/* ---------- Topbar: har qanday kenglikda sig'adi ---------- */
+.topbar { min-width: 0; }
+.topbar > .brand { min-width: 0; flex: 0 1 auto; }
+.topbar .location { min-width: 0; flex: 0 1 auto; white-space: nowrap; }
+.topbar .location .loc-text { overflow: hidden; text-overflow: ellipsis; }
+.top-actions { flex: none; }
+
+/* ---------- Katalog kartalari: bir xil balandlik, ikonka va matn bir tekislikda ---------- */
+.category-large-grid { grid-auto-rows: 1fr; }
+.category-large {
+  display: grid; grid-template-columns: 52px minmax(0, 1fr) 18px; align-items: center; gap: 12px;
+  min-width: 0; height: 100%; box-sizing: border-box;
+}
+.category-large > span {
+  width: 52px; height: 52px; display: grid; place-items: center; font-size: 34px; line-height: 1;
+  background: #f3f7f2; border-radius: 14px;
+}
+.category-large > div { min-width: 0; display: grid; gap: 4px; align-content: center; }
+.category-large b { line-height: 1.2; overflow-wrap: break-word; }
+.category-large small { line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.category-large > svg { justify-self: end; }
+/* "Xizmatlar" sahifasidagi tavsifsiz kartalar ham shu tekislikda */
+.category-large > b { min-width: 0; }
+
+.category-grid { grid-auto-rows: 1fr; }
+.category-tile { min-width: 0; height: 100%; padding: 10px 6px; }
+.category-tile span { width: 44px; height: 44px; display: grid; place-items: center; line-height: 1; }
+.category-tile b { text-align: center; line-height: 1.2; overflow-wrap: anywhere; }
+
+/* ---------- Bannerlar: matn chapda, rasm o'ngda, cho'zilmaydi va kesilib ketmaydi ---------- */
+.market-banner {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 46%); gap: 18px; align-items: center;
+  padding: 22px; min-height: 0;
+}
+.market-banner > h2 { margin: 0; font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
+.market-banner > img {
+  display: block; width: 100%; height: 170px; object-fit: cover; object-position: center 60%;
+  border-radius: 16px; box-shadow: 0 8px 24px #00000033;
+}
+.market-banner > span { justify-self: end; }
+.wide-banner { gap: 14px; }
+.wide-banner > div { min-width: 0; }
+
+/* ---------- Chiplar va filtrlar: o'z ichida aylanadi, sahifani kengaytirmaydi ---------- */
+.chips, .filter-line { max-width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.chips::-webkit-scrollbar, .filter-line::-webkit-scrollbar { display: none; }
+.chips button, .filter-line button { flex: none; }
+
+/* ---------- Xarita va formalar ---------- */
+.leaflet-host { width: 100%; max-width: 100%; }
+.address-form { min-width: 0; }
+.address-types { display: flex; flex-wrap: wrap; gap: 8px; }
+.address-types button { flex: 1 1 70px; }
+
+/* ---------- Mobil menyu orqa fon ---------- */
+.ke-backdrop { position: fixed; inset: 0; background: #06231c80; z-index: 35; animation: ke-fade .2s ease; }
+
+/* ---------- Planshet (641–1023): mobil layout, lekin kengroq gridlar ---------- */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .main-content { max-width: 900px; margin: 0 auto; padding: 22px 24px 110px; }
+  .product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .restaurant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .category-large-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bottom-nav { max-width: 100%; }
+}
+
+/* ---------- Telefonlar ---------- */
+@media (max-width: 640px) {
+  /* Katalog kartasi telefonda: ikonka tepada, nom va tavsif uning ostida — so'z bo'linmaydi */
+  .category-large { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto 1fr; align-items: start; gap: 8px !important; padding: 14px !important; position: relative; min-height: 128px; }
+  .category-large > span { width: 46px !important; height: 46px !important; font-size: 28px !important; }
+  .category-large > div { align-content: start; }
+  .category-large b { font-size: 14px; overflow-wrap: normal; word-break: normal; hyphens: auto; }
+  .category-large > svg { position: absolute; top: 14px; right: 12px; }
+  .category-large > b:only-of-type { align-self: start; }
+  .market-banner { padding: 16px; gap: 12px; border-radius: 18px; }
+  .market-banner > h2 { font-size: 18px; }
+  .market-banner > img { height: 120px; border-radius: 12px; }
+}
+@media (max-width: 400px) {
+  .topbar .location .loc-extra { display: none; }
+  .topbar { padding: 0 10px; gap: 6px; }
+  .topbar > .brand img { width: 118px; height: 44px; }
+  .topbar .location { padding: 7px 9px; font-size: 10px; max-width: 112px; }
+  .topbar .location > svg:last-child { display: none; }
+  .icon-btn { padding: 7px; }
+}
+@media (max-width: 345px) {
+  .topbar .location .loc-text { display: none; }   /* 320px: faqat joy belgisi, matn aria-label orqali */
+  .topbar > .brand img { width: 112px; }
+  .category-large-grid { gap: 8px; }
+  .bottom-nav button { font-size: 8px; padding: 6px 2px; }
+}
+
+/* Xarita sahifasiga kirish tugmalari va popup */
+button.wide-banner.ke-map-cta{width:100%;border:0;text-align:left;cursor:pointer;font:inherit;background:linear-gradient(110deg,#0a6b4f,#0f8a62)}
+.benefits>.ke-benefit-btn{display:flex;align-items:center;justify-content:center;gap:7px;flex-direction:column;text-align:center;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;border-radius:12px}
+.benefits>.ke-benefit-btn:hover{background:#ffffff12}
+.ke-pop{display:grid;gap:3px;min-width:180px}.ke-pop p{margin:2px 0}

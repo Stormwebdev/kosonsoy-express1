@@ -128,23 +128,55 @@ export function adminRoutes(d) {
   }));
   r.post('/api/admin/orders/:id/reset-pin', h(async (req, res) => res.json(await delivery.resetPinAttempts({ orderId: orderIdParam(req), adminId: actorId(req) }))));
 
-  // --- Jonli xarita: faol buyurtmalar va onlayn kuryerlar ---
+  // --- Real vaqt hodisalari (Server-Sent Events): yangi buyurtma, holat o'zgarishi ---
+  r.get('/api/admin/stream', (req, res) => {
+    res.set({ 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    res.flushHeaders?.();
+    res.write('retry: 5000\n\n');
+    const send = ev => res.write(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`);
+    d.events.on('admin', send);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+    req.on('close', () => { clearInterval(ping); d.events.off('admin', send); });
+  });
+
+  // --- Jonli xarita: faol buyurtmalar va BARCHA tasdiqlangan kuryerlar (online/offline, bo'sh/band) ---
   r.get('/api/admin/live', h(async (req, res) => {
     const [{ rows: orders }, { rows: couriers }] = await Promise.all([
       pool.query(`select o.id, o.status, o.address, o.delivery_lat, o.delivery_lng, o.courier_id, o.total, o.created_at
                     from public.orders o where o.status <> all($1::text[]) and o.created_at > now() - interval '3 days' order by o.created_at desc limit 200`,
         [[...FINAL]]),
-      pool.query(`select c.id, c.first_name, c.last_name, c.vehicle_type, c.is_online, c.last_lat, c.last_lng, c.last_location_at,
-                         a.order_id as active_order_id from public.couriers c
+      pool.query(`select c.id, c.first_name, c.last_name, c.vehicle_type, c.is_online, c.last_lat, c.last_lng, c.last_location_at, c.avatar_path, c.phone,
+                         a.order_id as active_order_id, a.status as active_assignment_status from public.couriers c
                     left join public.delivery_assignments a on a.courier_id = c.id and a.status in ('offered','accepted')
-                   where c.status = 'approved' and (c.is_online or a.id is not null)`),
+                   where c.status = 'approved' order by c.is_online desc, c.first_name`),
     ]);
     res.json({
       orders: orders.map(o => ({ id: o.id, status: o.status, address: o.address, total: o.total, createdAt: o.created_at, courierId: o.courier_id,
         location: o.delivery_lat != null ? { lat: o.delivery_lat, lng: o.delivery_lng } : null })),
-      couriers: couriers.map(c => ({ id: c.id, name: `${c.first_name} ${c.last_name}`, vehicleType: c.vehicle_type, isOnline: c.is_online, activeOrderId: c.active_order_id,
-        location: c.last_lat != null ? { lat: c.last_lat, lng: c.last_lng, at: c.last_location_at } : null })),
+      // GPS 2 daqiqadan eski bo'lsa — "eskirgan": real vaqt joylashuvi deb ko'rsatilmaydi
+      couriers: couriers.map(c => {
+        const ageSec = c.last_location_at ? Math.round((Date.now() - new Date(c.last_location_at)) / 1000) : null;
+        return { id: c.id, name: `${c.first_name} ${c.last_name}`, phone: c.phone, vehicleType: c.vehicle_type, isOnline: c.is_online,
+          avatarUrl: c.avatar_path ? storage?.publicUrl('avatars', c.avatar_path) ?? null : null,
+          activeOrderId: c.active_order_id, activeAssignmentStatus: c.active_assignment_status, busy: Boolean(c.active_order_id),
+          location: c.last_lat != null ? { lat: c.last_lat, lng: c.last_lng, at: c.last_location_at } : null, gpsAgeSec: ageSec, gpsStale: ageSec == null || ageSec > 120 };
+      }),
     });
+  }));
+
+  // --- Kuryerlar hisob-kitobi (to'lovlar) ---
+  r.get('/api/admin/payouts', h(async (req, res) => {
+    res.json({ enabled: await d.payouts.isEnabled(), couriers: await d.payouts.balances() });
+  }));
+  r.get('/api/admin/couriers/:id/payouts', h(async (req, res) => {
+    const id = uuidParam(req);
+    const [b] = await d.payouts.balances(pool, id);
+    if (!b) throw notFound('Kuryer topilmadi.');
+    res.json({ enabled: await d.payouts.isEnabled(), summary: b, history: await d.payouts.history(id) });
+  }));
+  r.post('/api/admin/couriers/:id/payouts', h(async (req, res) => {
+    const out = await d.payouts.record({ courierId: uuidParam(req), amount: req.body?.amount, note: text(req.body?.note, 300), adminId: actorId(req) });
+    res.status(201).json(out);
   }));
 
   // --- Kuryerlar ---

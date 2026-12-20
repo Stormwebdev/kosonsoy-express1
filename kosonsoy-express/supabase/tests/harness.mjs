@@ -4,17 +4,19 @@ import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const migrationsDir = path.resolve(here, '..', 'migrations');
-let portSeq = 55432 + Math.floor(Math.random() * 500);
+/** Operatsion tizimdan bo'sh port (parallel test jarayonlari to'qnashmasligi uchun). */
+const freePort = () => new Promise((resolve, reject) => { const srv = net.createServer(); srv.once('error', reject); srv.listen(0, '127.0.0.1', () => { const { port } = srv.address(); srv.close(() => resolve(port)); }); });
 
 /** Yangi bo'sh klaster: shim + production nusxasi, so'ng berilgan migratsiyalar. */
 export async function startDb({ migrations = [] } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'ke-pg-'));
-  const port = portSeq++;
+  const port = await freePort();
   const server = new EmbeddedPostgres({ databaseDir: dir, user: 'postgres', password: 'postgres', port, persistent: false, initdbFlags: ['--encoding=UTF8', '--locale=C'], onLog: () => {}, onError: () => {} });
   await server.initialise();
   await server.start();

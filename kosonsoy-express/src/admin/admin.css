@@ -42,3 +42,36 @@ td.addr{max-width:260px}
 .ke-pin{background:transparent;border:0}
 details summary{cursor:pointer;margin-top:12px}
 @media(max-width:700px){.top{flex-direction:column;align-items:flex-start}.grid2{grid-template-columns:1fr}input,select{min-width:0;width:100%}.drawer{padding:14px}}
+
+/* Real vaqt va yangi buyurtmalar */
+.rt-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0 0;font-size:13px}
+.rt-bar .ok{color:#087443;font-weight:700}
+.tab-count{display:inline-block;margin-left:6px;background:#d92d20;color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800}
+.new-badge{display:inline-block;margin-left:6px;background:#d92d20;color:#fff;border-radius:6px;padding:2px 6px;font-size:10px;font-weight:900;letter-spacing:.5px;vertical-align:middle}
+tr.new-row{background:#fff5f4;box-shadow:inset 4px 0 0 #d92d20;animation:new-in 1.2s ease}
+@keyframes new-in{from{background:#ffd9d4}to{background:#fff5f4}}
+.legend{margin:6px 0 10px;gap:14px}.legend .check{margin:0}
+.picked{background:#fff6d6;border-radius:10px;padding:4px 6px}
+.pop{display:grid;gap:4px;min-width:200px}.pop p{margin:2px 0}.pop button{margin-top:4px;padding:8px 10px}
+.pop-head{display:flex;gap:10px;align-items:center}.pop-head img,.pop-head span{width:42px;height:42px;border-radius:50%;object-fit:cover;background:#eef4ee;display:grid;place-items:center;font-size:22px}
+.pop-head div{display:grid}
+b.due{color:#b45309}
+.leaflet-popup-content{margin:12px 14px}
+@media(prefers-reduced-motion:reduce){tr.new-row{animation:none}}
+
+/* Mobil: bo'limlar bitta qatorda (yonga aylanadi), buyurtmalar jadvali — kartochkalar */
+@media(max-width:700px){
+  .wrap{padding:0 10px 60px;margin-top:12px}
+  .top{padding:16px}
+  .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:none;white-space:nowrap}
+  table.cards-sm thead{display:none}
+  table.cards-sm,table.cards-sm tbody,table.cards-sm tr,table.cards-sm td{display:block;width:100%}
+  table.cards-sm tr{border:1px solid #e4ebe4;border-radius:14px;padding:8px 12px;margin:0 0 10px;background:#fff}
+  table.cards-sm tr.new-row{background:#fff5f4}
+  table.cards-sm td{border:0;padding:5px 0;display:grid;grid-template-columns:78px minmax(0,1fr);gap:8px;align-items:start;overflow-wrap:anywhere}
+  table.cards-sm td::before{content:attr(data-label);color:#708077;font-size:11px;font-weight:700}
+  td.addr{max-width:none}
+  .panel.scroll{overflow:visible}
+}

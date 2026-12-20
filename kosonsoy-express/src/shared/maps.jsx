@@ -1,7 +1,7 @@
 // Leaflet + OpenStreetMap xaritalari. OSM foydalanish qoidasi: mualliflik (attribution) majburiy,
 // og'ir tijoriy yuklama uchun keyinchalik o'z plitka provayderiga o'tish kerak.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Polyline, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -14,7 +14,19 @@ const pinIcon = (color, emoji) => L.divIcon({
   html: `<div style="background:${color};width:38px;height:38px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 4px 12px #0004;display:grid;place-items:center"><span style="transform:rotate(45deg);font-size:17px">${emoji}</span></div>`,
   iconSize: [38, 38], iconAnchor: [19, 38],
 });
+const ring = (bg, border, emoji, size = 38, dashed = false) => L.divIcon({
+  className: 'ke-pin',
+  html: `<div style="background:${bg};width:${size}px;height:${size}px;border-radius:50%;border:3px ${dashed ? 'dashed' : 'solid'} ${border};box-shadow:0 3px 10px #0004;display:grid;place-items:center;font-size:${Math.round(size * 0.48)}px">${emoji}</div>`,
+  iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2],
+});
 export const icons = {
+  courierFree: ring('#e6f6ec', '#0a9b50', '🛵'),
+  courierBusy: ring('#ffc928', '#07543f', '🛵'),
+  courierOffline: ring('#eef1ee', '#9aa79f', '🛵', 32),
+  courierStale: ring('#f4f4f4', '#9aa79f', '🛵', 34, true),
+  orderNew: ring('#fdecea', '#d92d20', '📦', 36),
+  place_restaurant: pinIcon('#b45309', '🍽️'), place_cafe: pinIcon('#7c3aed', '☕'), place_fast_food: pinIcon('#dc2626', '🍔'),
+  place_supermarket: pinIcon('#0369a1', '🛒'), place_pharmacy: pinIcon('#059669', '💊'), place_shop: pinIcon('#475569', '🛍️'),
   home: pinIcon('#07543f', '🏠'),
   courier: L.divIcon({ className: 'ke-pin', html: '<div style="background:#ffc928;width:42px;height:42px;border-radius:50%;border:3px solid #07543f;box-shadow:0 4px 12px #0004;display:grid;place-items:center;font-size:21px">🛵</div>', iconSize: [42, 42], iconAnchor: [21, 21] }),
   order: pinIcon('#e5484d', '📦'),
@@ -42,7 +54,16 @@ function ClickToSet({ onPick }) {
 /** Leaflet konteyneri o'lchami keyinroq o'zgarsa (masalan, sahifa ochilganda) xaritani qayta hisoblaydi. */
 function InvalidateSize() {
   const map = useMap();
-  useEffect(() => { const t = setTimeout(() => { if (map.getContainer()?.isConnected) map.invalidateSize({ animate: false }); }, 150); return () => clearTimeout(t); }, [map]);
+  useEffect(() => {
+    const el = map.getContainer();
+    const fix = () => { if (el?.isConnected) map.invalidateSize({ animate: false }); };
+    const t = setTimeout(fix, 150);
+    // Konteyner o'lchami har o'zgarganda (ekran burilishi, menyu, layout) xarita qayta hisoblanadi
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => fix()) : null;
+    ro?.observe(el);
+    window.addEventListener('orientationchange', fix);
+    return () => { clearTimeout(t); ro?.disconnect(); window.removeEventListener('orientationchange', fix); };
+  }, [map]);
   return null;
 }
 
@@ -80,7 +101,7 @@ export function PickerMap({ value, onChange, className = 'fake-map leaflet-host'
 }
 
 /** Kuzatuv xaritasi: manzil va (bo'lsa) kuryerning joriy joylashuvi. */
-export function TrackMap({ destination, courier, className = 'fake-map tracking-map leaflet-host', children }) {
+export function TrackMap({ destination, courier, courierStale = false, className = 'fake-map tracking-map leaflet-host', children }) {
   const points = [destination, courier].filter(Boolean);
   const start = points[0] || KOSONSOY;
   return (
@@ -90,7 +111,7 @@ export function TrackMap({ destination, courier, className = 'fake-map tracking-
         <InvalidateSize />
         <FitBounds points={points} />
         {destination && <Marker position={[destination.lat, destination.lng]} icon={icons.home} />}
-        {courier && <Marker position={[courier.lat, courier.lng]} icon={icons.courier} />}
+        {courier && <Marker position={[courier.lat, courier.lng]} icon={courierStale ? icons.courierStale : icons.courier} />}
         {destination && courier && <Polyline positions={[[courier.lat, courier.lng], [destination.lat, destination.lng]]} pathOptions={{ color: '#0a9b50', weight: 4, dashArray: '8 8' }} />}
       </MapContainer>
       {children}
@@ -99,15 +120,15 @@ export function TrackMap({ destination, courier, className = 'fake-map tracking-
 }
 
 /** Admin uchun: ko'p nuqtali xarita (buyurtmalar va kuryerlar). */
-export function MultiMap({ markers, height = 420, onSelect }) {
+export function MultiMap({ markers, height = 420, onSelect, fit = true }) {
   const pts = markers.filter(m => m.lat != null);
   return (
     <div style={{ height, borderRadius: 16, overflow: 'hidden', border: '1px solid #e4ebe4' }}>
       <MapContainer zoomAnimation={false} markerZoomAnimation={false} center={[KOSONSOY.lat, KOSONSOY.lng]} zoom={13} style={{ height: '100%', width: '100%' }}>
         <TileLayer url={TILE} attribution={ATTR} maxZoom={19} />
         <InvalidateSize />
-        {pts.length > 0 && <FitBounds points={pts} />}
-        {pts.map(m => <Marker key={m.key} position={[m.lat, m.lng]} icon={icons[m.icon] || icons.order} title={m.title} eventHandlers={onSelect ? { click: () => onSelect(m) } : undefined} />)}
+        {fit && pts.length > 0 && <FitBounds points={pts} />}
+        {pts.map(m => <Marker key={m.key} position={[m.lat, m.lng]} icon={icons[m.icon] || icons.order} title={m.title} eventHandlers={onSelect ? { click: () => onSelect(m) } : undefined}>{m.popup && <Popup maxWidth={280}>{m.popup}</Popup>}</Marker>)}
       </MapContainer>
     </div>
   );

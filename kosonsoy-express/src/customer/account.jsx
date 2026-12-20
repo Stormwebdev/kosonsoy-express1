@@ -100,11 +100,6 @@ export function ProfilePage({ auth, go, openLogin, notify, Header }) {
   </>;
 }
 
-const STEP_GROUPS = [['Qabul qilindi'], ['Tayyorlanmoqda'], ['Kuryerga biriktirildi', 'Kuryer qabul qildi'], ['Kuryer yo‘lga chiqdi', 'Yetkazilmoqda', 'Kuryerga topshirildi'], ['Yetkazildi']];
-export const STEP_LABELS = ['Qabul qilindi', 'Tayyorlanmoqda', 'Kuryerda', 'Yo‘lda', 'Yetkazildi'];
-export const STEP_ICONS = ['✓', '♨', '🧑', '🛵', '⌂'];
-export const stepIndex = s => STEP_GROUPS.findIndex(g => g.includes(s));
-export const stepClass = (s, i) => { const c = stepIndex(s); return i < c || c === STEP_GROUPS.length - 1 ? 'done' : i === c ? 'current' : ''; };
 
 export function OrdersPage({ auth, openOrder, Header, go }) {
   const [list, setList] = useState(null), [err, setErr] = useState('');

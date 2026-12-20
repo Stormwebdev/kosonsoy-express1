@@ -1,4 +1,5 @@
 import express from 'express';
+import { EventEmitter } from 'node:events';
 import cors from 'cors';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
@@ -15,6 +16,8 @@ import { courierRoutes } from './routes/courier.js';
 import { adminRoutes } from './routes/admin.js';
 import { createPayme } from './services/payme.js';
 import { DEFAULT_BBOX } from './geo.js';
+import { createPlaces } from './services/places.js';
+import { createPayouts } from './services/payouts.js';
 
 const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 
@@ -25,7 +28,7 @@ const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..',
  */
 export function createApp({
   pool, cfg = {}, adminKey, adminKeyFallback = true, verifyToken = null, authAdmin = null, storage = null,
-  notifier = null, push = null, sms = null, geocoder = null, allowedOrigins = [], serveStatic = false, logger = console, limits = {},
+  notifier = null, push = null, sms = null, geocoder = null, places = null, allowedOrigins = [], serveStatic = false, logger = console, limits = {},
 }) {
   if (!pool) throw new Error('pool talab qilinadi');
   const keyEnabled = Boolean(adminKeyFallback && adminKey);
@@ -33,10 +36,25 @@ export function createApp({
   cfg = { bbox: DEFAULT_BBOX, siteUrl: '', ...cfg };
 
   const auth = createAuth({ verifyToken, getStaff: id => getStaff(pool, id), getCourier: id => getCourier(pool, id), adminKey, keyFallback: keyEnabled, logger });
-  const delivery = createDeliveryService({ pool, notifier, logger });
+  // Admin panel uchun real vaqt hodisalari (SSE): buyurtma yaratildi / holati o'zgardi.
+  const events = new EventEmitter();
+  events.setMaxListeners(100);
+  const emit = (type, order) => events.emit('admin', { type, order: order && { id: order.id, status: order.status, total: order.total, address: order.address, createdAt: order.createdAt, courierId: order.courierId ?? null } });
+  const busNotifier = {
+    ...(notifier || {}),
+    orderCreated: o => { emit('order.created', o); return notifier?.orderCreated?.(o); },
+    orderStatusChanged: (o, x) => { emit('order.updated', o); return notifier?.orderStatusChanged?.(o, x); },
+    courierAssigned: x => { emit('order.updated', x.order); return notifier?.courierAssigned?.(x); },
+    courierRejected: o => { emit('order.updated', o); return notifier?.courierRejected?.(o); },
+    assignmentCancelled: x => { emit('order.updated', x.order); return notifier?.assignmentCancelled?.(x); },
+    enqueue: (...a) => notifier?.enqueue?.(...a),
+  };
+  const delivery = createDeliveryService({ pool, notifier: busNotifier, logger });
   const catalogCache = createCatalogCache(pool);
   const deps = {
-    pool, cfg, auth, delivery, notifier, push, sms, storage, catalogCache, limits, logger,
+    pool, cfg, auth, delivery, notifier: busNotifier, events, push, sms, storage, catalogCache, limits, logger,
+    payouts: createPayouts({ pool }),
+    places: places ?? createPlaces({ userAgent: 'KosonsoyExpress/2.0', logger }), // Overpass qavsli User-Agent'ni 406 bilan rad etadi
     authAdmin: authAdmin ?? { createUser: async () => { throw Object.assign(new Error('Ro‘yxatdan o‘tish serverda sozlanmagan.'), { status: 503 }); } },
     geocoder: geocoder ?? createGeocoder({ userAgent: 'KosonsoyExpress/2.0 (+https://kosonsoy-express1.vercel.app)' }),
   };

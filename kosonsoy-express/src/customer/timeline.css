@@ -1,0 +1,42 @@
+/* Buyurtma timeline. Doira: 40px. Chiziq doiralar MARKAZIDAN o'tadi va --p (0..1) gacha to'ladi. */
+.ke-tl { --dot: 40px; list-style: none; margin: 0 0 16px; padding: 20px 14px 16px; background: #fff; border: 1px solid #e7ebe5; border-radius: 20px;
+  position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0; box-shadow: 0 6px 20px #163d2810; }
+.ke-tl li { position: relative; z-index: 1; display: grid; justify-items: center; align-content: start; gap: 8px; text-align: center; min-width: 0; }
+.ke-tl-dot { width: var(--dot); height: var(--dot); border-radius: 50%; display: grid; place-items: center; font-size: 17px; font-weight: 800;
+  background: #f1f4f0; border: 2px solid #d6dfd6; color: #65746b; box-sizing: border-box; transition: background .3s, border-color .3s; }
+.ke-tl li.done .ke-tl-dot { background: #0a9b50; border-color: #0a9b50; color: #fff; }
+.ke-tl li.current .ke-tl-dot { background: #fff; border-color: #0a9b50; box-shadow: 0 0 0 5px #0a9b5026; animation: ke-tl-pulse 1.6s ease infinite; }
+.ke-tl-text { display: grid; gap: 2px; min-width: 0; }
+.ke-tl-text b { font-size: 11px; line-height: 1.25; color: #2d4237; overflow-wrap: anywhere; }
+.ke-tl li.todo .ke-tl-text b { color: #94a29a; font-weight: 600; }
+.ke-tl li.current .ke-tl-text b { color: #07543f; }
+.ke-tl-text small { font-size: 10px; color: #7a8a80; }
+
+/* Gorizontal chiziq: birinchi doira markazidan oxirgisi markazigacha (har ustun = 100%/n, markaz = yarmi) */
+.ke-tl-track { position: absolute; z-index: 0; height: 4px; border-radius: 4px; background: #e1e8e1;
+  top: calc(20px + var(--dot) / 2 - 2px); left: calc(14px + (100% - 28px) / var(--n) / 2); right: calc(14px + (100% - 28px) / var(--n) / 2); }
+/* To'ldirish transform bilan (width + calc(var()) animatsiyasi ba'zi brauzerlarda noto'g'ri chiziladi) */
+.ke-tl-track i { position: absolute; inset: 0; background: linear-gradient(90deg, #0a9b50, #12b866); border-radius: inherit;
+  transform-origin: left center; transform: scaleX(var(--p)); transition: transform .5s ease; will-change: transform; }
+
+/* Mobil: vertikal timeline */
+@media (max-width: 640px) {
+  .ke-tl { --dot: 36px; grid-template-columns: 1fr; padding: 16px 16px 8px; gap: 0; }
+  .ke-tl li { grid-template-columns: var(--dot) minmax(0, 1fr); justify-items: start; align-items: center; align-content: center; text-align: left; gap: 12px; min-height: 52px; }
+  .ke-tl-text b { font-size: 13px; }
+  .ke-tl-text small { font-size: 11px; }
+  /* Vertikal chiziq: birinchi doira markazidan oxirgisigacha (qatorlar balandligi bir xil: 52px) */
+  .ke-tl-track { width: 4px; height: auto; left: calc(16px + var(--dot) / 2 - 2px); right: auto;
+    top: calc(16px + 26px); bottom: calc(8px + 26px); }
+  .ke-tl-track i { background: linear-gradient(180deg, #0a9b50, #12b866); transform-origin: center top; transform: scaleY(var(--p)); }
+}
+.ke-tl.compact { box-shadow: none; border: 0; padding-left: 0; padding-right: 0; }
+.ke-tl.compact .ke-tl-track { left: calc((100%) / var(--n) / 2); right: calc((100%) / var(--n) / 2); }
+@media (max-width: 640px) { .ke-tl.compact .ke-tl-track { left: calc(var(--dot) / 2 - 2px); right: auto; } }
+
+.ke-tl-cancel { display: flex; align-items: center; gap: 14px; background: #fdecea; border: 1px solid #f6c3bd; color: #8a1c12; border-radius: 18px; padding: 16px; margin: 0 0 16px; }
+.ke-tl-cancel-ic { width: 42px; height: 42px; border-radius: 50%; background: #d92d20; color: #fff; display: grid; place-items: center; font-weight: 900; flex: none; }
+.ke-tl-cancel b { display: block; font-size: 16px; }
+.ke-tl-cancel small { color: #a03a30; }
+@keyframes ke-tl-pulse { 0%, 100% { box-shadow: 0 0 0 4px #0a9b5026; } 50% { box-shadow: 0 0 0 9px #0a9b5010; } }
+@media (prefers-reduced-motion: reduce) { .ke-tl li.current .ke-tl-dot { animation: none; } }

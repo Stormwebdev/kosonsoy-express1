@@ -91,6 +91,7 @@ export async function startApp(stack, opts = {}) {
     verifyToken: opts.verifyToken === undefined ? auth.verifyToken : opts.verifyToken,
     authAdmin: auth.authAdmin, storage, notifier, push, sms, allowedOrigins: [ORIGIN], logger,
     geocoder: { reverse: async () => 'Kosonsoy, sinov ko‘chasi' },
+    places: opts.places ?? { list: async () => ({ places: [{ id: 'node/1', name: 'Diydor Kafe', category: 'cafe', lat: 41.25, lng: 71.54, osmUrl: 'https://www.openstreetmap.org/node/1' }], source: 'OpenStreetMap (ODbL)' }) },
     limits: { orders: 1000, track: 1000, admin: 10000, register: 1000, gps: 1000, ...(opts.limits || {}) },
     cfg: { supabaseUrl: 'https://test.supabase.co', supabasePublishableKey: 'sb_publishable_test', payme: opts.payme ?? null, siteUrl: 'https://site.test' },
   });

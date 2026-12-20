@@ -121,6 +121,11 @@ export function courierRoutes(d) {
       today: { count: s.today_count, earning: s.today_earning }, week: { count: s.week_count, earning: s.week_earning },
       month: { count: s.month_count, earning: s.month_earning }, total: { count: s.total_count, earning: s.total_earning },
       rejected: s.rejected_count, currentFee: Number(await getSetting(pool, 'courier_fee', 0)) || 0,
+      // Hisob-kitob: faqat o'z ma'lumoti (req.user.id)
+      ...(await (async () => {
+        const [enabled, [bal], payouts] = await Promise.all([d.payouts.isEnabled(), d.payouts.balances(pool, req.user.id), d.payouts.history(req.user.id, 30)]);
+        return { payoutsEnabled: enabled, paid: bal?.paid ?? 0, pending: bal?.balance ?? 0, payouts };
+      })()),
     });
   }));
 

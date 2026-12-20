@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { request, money, fmtDate } from '../shared/api.js';
 import { getAuth, authErrorText } from '../shared/auth.js';
-import { MultiMap } from '../shared/maps.jsx';
+import { MultiMap, distanceM } from '../shared/maps.jsx';
+import { useAdminRealtime } from './realtime.js';
 import './admin.css';
 
 const STATUSES = ['Qabul qilindi', 'Tayyorlanmoqda', 'Kuryerga biriktirildi', 'Kuryer qabul qildi', 'Kuryer yo‘lga chiqdi', 'Yetkazilmoqda', 'Yetkazildi', 'Bekor qilindi', 'Kuryerga topshirildi'];
@@ -22,6 +23,11 @@ function useAdminSession() {
     if (s.mode === 'session') token = (await s.client.auth.getSession()).data.session?.access_token;
     try { return await request(path, { ...opts, token, headers: { ...headers, ...(opts.headers || {}) } }); }
     catch (e) { if (e.status === 401 || e.status === 403) setS(x => ({ ...x, me: null, mode: null, error: e.message })); throw e; }
+  }, [s.mode, s.client]);
+  const getHeaders = useCallback(async () => {
+    if (s.mode === 'key') return { 'x-admin-key': sessionStorage.getItem(KEY_STORAGE) || '' };
+    const t = (await s.client?.auth.getSession())?.data.session?.access_token;
+    return t ? { authorization: `Bearer ${t}` } : {};
   }, [s.mode, s.client]);
   useEffect(() => {
     (async () => {
@@ -47,7 +53,7 @@ function useAdminSession() {
     setS(x => ({ ...x, me, mode: 'key', error: '' }));
   };
   const logout = async () => { if (s.mode === 'session') await s.client.auth.signOut().catch(() => {}); sessionStorage.removeItem(KEY_STORAGE); setS(x => ({ ...x, me: null, mode: null })); };
-  return { ...s, call, login, loginKey, logout };
+  return { ...s, call, getHeaders, login, loginKey, logout };
 }
 
 function Login({ session }) {
@@ -68,14 +74,18 @@ function Login({ session }) {
 }
 
 // ---------------- Buyurtmalar ----------------
-function Orders({ call, flash }) {
+function Orders({ call, flash, rt }) {
   const [list, setList] = useState([]), [filter, setFilter] = useState({ status: '', q: '', from: '', to: '' });
   const [openId, setOpenId] = useState(null);
   const load = useCallback(async () => {
     const qs = new URLSearchParams(Object.entries(filter).filter(([, v]) => v).map(([k, v]) => [k, k === 'to' ? new Date(new Date(v).getTime() + 86400000).toISOString().slice(0, 10) : v]));
     try { setList(await call('/api/admin/orders?' + qs)); } catch (e) { flash(e.message, 'error'); }
   }, [call, filter, flash]);
-  useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 20000); return () => clearInterval(t); }, [load]);
+  // Real vaqt: har bir hodisada qayta yuklanadi; ulanish bo'lmasa 30 s zaxira so'rov
+  useEffect(() => { load(); }, [load, rt.version]);
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden && !rt.connected) load(); }, 30000); return () => clearInterval(t); }, [load, rt.connected]);
+  const open = id => { rt.markSeen(id); setOpenId(id); };
+  const sorted = [...list].sort((a, b) => (rt.isNew(b) - rt.isNew(a)) || (new Date(b.createdAt) - new Date(a.createdAt)));
   return <>
     <section className="panel"><div className="row filters">
       <select value={filter.status} onChange={e => setFilter({ ...filter, status: e.target.value })}><option value="">Barcha holatlar</option>{STATUSES.map(s => <option key={s}>{s}</option>)}</select>
@@ -83,10 +93,10 @@ function Orders({ call, flash }) {
       <input type="date" value={filter.from} onChange={e => setFilter({ ...filter, from: e.target.value })} title="Dan" />
       <input type="date" value={filter.to} onChange={e => setFilter({ ...filter, to: e.target.value })} title="Gacha" />
       <button onClick={load}>Yangilash</button><span className="muted">{list.length} ta</span></div></section>
-    <section className="panel scroll"><table><thead><tr><th>Raqam</th><th>Sana</th><th>Mijoz</th><th>Manzil</th><th>Jami</th><th>To‘lov</th><th>Kuryer</th><th>Holat</th></tr></thead>
-      <tbody>{list.length === 0 ? <tr><td colSpan="8">Buyurtma topilmadi.</td></tr> : list.map(o => <tr key={o.id} className="click" onClick={() => setOpenId(o.id)}>
-        <td><b>{o.id}</b></td><td>{fmtDate(o.createdAt)}</td><td>{o.customerName}<br /><span className="muted">{o.phone}</span></td><td className="addr">{o.address}</td>
-        <td><b>{money(o.total)}</b></td><td>{o.paymentMethod === 'payme' ? `Payme · ${o.paymentStatus}` : 'Naqd'}</td><td>{o.courierName || '—'}</td><td><span className={'badge ' + badge(o.status)}>{o.status}</span></td></tr>)}</tbody></table></section>
+    <section className="panel scroll"><table className="cards-sm"><thead><tr><th>Raqam</th><th>Sana</th><th>Mijoz</th><th>Manzil</th><th>Jami</th><th>To‘lov</th><th>Kuryer</th><th>Holat</th></tr></thead>
+      <tbody>{sorted.length === 0 ? <tr><td colSpan="8">Buyurtma topilmadi.</td></tr> : sorted.map(o => <tr key={o.id} className={'click' + (rt.isNew(o) ? ' new-row' : '')} onClick={() => open(o.id)}>
+        <td data-label="Raqam"><b>{o.id}</b>{rt.isNew(o) && <span className="new-badge">YANGI</span>}</td><td data-label="Sana">{fmtDate(o.createdAt)}</td><td data-label="Mijoz">{o.customerName}<br /><span className="muted">{o.phone}</span></td><td data-label="Manzil" className="addr">{o.address}</td>
+        <td data-label="Jami"><b>{money(o.total)}</b></td><td data-label="To‘lov">{o.paymentMethod === 'payme' ? `Payme · ${o.paymentStatus}` : 'Naqd'}</td><td data-label="Kuryer">{o.courierName || '—'}</td><td data-label="Holat"><span className={'badge ' + badge(o.status)}>{o.status}</span></td></tr>)}</tbody></table></section>
     {openId && <OrderDetail id={openId} call={call} flash={flash} onClose={() => { setOpenId(null); load(); }} />}
   </>;
 }
@@ -136,18 +146,60 @@ const eventText = e => ({ status_changed: `${e.fromStatus || ''} → ${e.toStatu
   assignment_cancelled: 'Biriktirish bekor qilindi', pin_failed: `Noto‘g‘ri PIN (${e.meta?.attempts})`, pin_reset: 'PIN urinishlari tiklandi', delivered: 'Yetkazildi (PIN tasdiqlandi)', payment_paid: 'To‘lov qabul qilindi', payment_cancelled: 'To‘lov bekor qilindi' }[e.event] || e.event);
 
 // ---------------- Jonli xarita ----------------
-function Live({ call }) {
+const ago = sec => sec == null ? 'GPS yo‘q' : sec < 60 ? `${sec} soniya oldin` : sec < 3600 ? `${Math.round(sec / 60)} daqiqa oldin` : `${Math.round(sec / 3600)} soat oldin`;
+const courierIcon = c => c.gpsStale ? 'courierStale' : c.busy ? 'courierBusy' : c.isOnline ? 'courierFree' : 'courierOffline';
+const courierState = c => c.busy ? `Band (${c.activeOrderId})` : c.isOnline ? 'Bo‘sh, online' : 'Offline';
+function Live({ call, flash, rt }) {
   const [d, setD] = useState({ orders: [], couriers: [] });
-  useEffect(() => { const load = () => call('/api/admin/live').then(setD).catch(() => {}); load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [call]);
-  const markers = [...d.orders.filter(o => o.location).map(o => ({ key: 'o' + o.id, icon: 'order', lat: o.location.lat, lng: o.location.lng, title: `${o.id} · ${o.status}` })),
-    ...d.couriers.filter(c => c.location).map(c => ({ key: 'c' + c.id, icon: c.activeOrderId ? 'courier' : 'courierIdle', lat: c.location.lat, lng: c.location.lng, title: c.name }))];
-  return <section className="panel"><div className="row between"><h2>Jonli xarita</h2><span className="muted">10 soniyada yangilanadi · 📦 buyurtma · 🛵 kuryer</span></div>
-    <MultiMap markers={markers} height={460} />
+  const [places, setPlaces] = useState(null), [showPlaces, setShowPlaces] = useState(false);
+  const [show, setShow] = useState({ free: true, busy: true, offline: true }), [pick, setPick] = useState(null), [fitted, setFitted] = useState(false);
+  const load = useCallback(() => call('/api/admin/live').then(x => { setD(x); setFitted(f => f || x.orders.length + x.couriers.length > 0); }).catch(() => {}), [call]);
+  useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 10000); return () => clearInterval(t); }, [load, rt.version]);
+  useEffect(() => { if (showPlaces && !places) request('/api/places').then(setPlaces).catch(() => flash('Joylar ro‘yxatini yuklab bo‘lmadi', 'error')); }, [showPlaces, places, flash]);
+  const order = d.orders.find(o => o.id === pick) || null;
+  const assignable = d.orders.filter(o => !o.courierId && ['Qabul qilindi', 'Tayyorlanmoqda'].includes(o.status));
+  const visible = d.couriers.filter(c => c.busy ? show.busy : c.isOnline ? show.free : show.offline);
+  const dist = c => order?.location && c.location ? distanceM(order.location, c.location) : null;
+  const candidates = [...d.couriers].filter(c => !c.busy).sort((a, b) => (b.isOnline - a.isOnline) || (a.gpsStale - b.gpsStale) || ((dist(a) ?? 1e9) - (dist(b) ?? 1e9)));
+  const assign = async c => {
+    if (!order) return;
+    try { await call(`/api/admin/orders/${order.id}/assign`, { method: 'POST', body: { courierId: c.id } }); flash(`${order.id} → ${c.name}`); setPick(null); load(); }
+    catch (e) { flash(e.message, 'error'); }
+  };
+  const courierPopup = c => <div className="pop">
+    <div className="pop-head">{c.avatarUrl ? <img src={c.avatarUrl} alt="" /> : <span>🧑</span>}<div><b>{c.name}</b><small>{VEHICLES[c.vehicleType]} · <a href={`tel:${c.phone}`}>{c.phone}</a></small></div></div>
+    <p><span className={'badge ' + (c.busy ? 'mid' : c.isOnline ? 'ok' : 'new')}>{courierState(c)}</span></p>
+    <p className={c.gpsStale ? 'error' : 'muted'}>📡 {c.location ? `Oxirgi GPS: ${ago(c.gpsAgeSec)}` : 'GPS ma’lumoti yo‘q'}{c.gpsStale && c.location ? ' — eskirgan, hozirgi joylashuv emas' : ''}</p>
+    {order && !c.busy && <button onClick={() => assign(c)}>{order.id} ni biriktirish{dist(c) != null ? ` (${(dist(c) / 1000).toFixed(1)} km)` : ''}</button>}
+  </div>;
+  const markers = [
+    ...d.orders.filter(o => o.location).map(o => ({ key: 'o' + o.id, icon: !o.courierId && o.status === 'Qabul qilindi' ? 'orderNew' : 'order', lat: o.location.lat, lng: o.location.lng, title: `${o.id} · ${o.status}`,
+      popup: <div className="pop"><b>{o.id}</b><p><span className={'badge ' + badge(o.status)}>{o.status}</span></p><p>{o.address}</p><p><b>{money(o.total)}</b></p>{!o.courierId && <button onClick={() => setPick(o.id)}>Kuryer tanlash</button>}</div> })),
+    ...visible.filter(c => c.location).map(c => ({ key: 'c' + c.id, icon: courierIcon(c), lat: c.location.lat, lng: c.location.lng, title: c.name, popup: courierPopup(c) })),
+    ...(showPlaces && places ? places.places.map(p => ({ key: 'p' + p.id, icon: 'place_' + p.category, lat: p.lat, lng: p.lng, title: p.name,
+      popup: <div className="pop"><b>{p.name}</b><p className="muted">{PLACE_LABEL[p.category]}</p>{p.address && <p>{p.address}</p>}{p.openingHours && <p>🕒 {p.openingHours}</p>}{p.phone && <p>📞 {p.phone}</p>}<a href={p.osmUrl} target="_blank" rel="noopener">OpenStreetMap’da ko‘rish</a></div> })) : []),
+  ];
+  return <section className="panel">
+    <div className="row between"><h2>Jonli xarita</h2><span className="muted">{rt.connected ? '🟢 real vaqt' : '🟡 har 10 s yangilanadi'}</span></div>
+    <div className="row legend">
+      {[['free', '🟢 Bo‘sh online'], ['busy', '🟡 Band'], ['offline', '⚪ Offline']].map(([k, l]) => <label key={k} className="check"><input type="checkbox" checked={show[k]} onChange={e => setShow({ ...show, [k]: e.target.checked })} /> {l}</label>)}
+      <label className="check"><input type="checkbox" checked={showPlaces} onChange={e => setShowPlaces(e.target.checked)} /> 📍 Kosonsoy joylari (OSM)</label>
+      <span className="muted">Kesik chiziqli marker — GPS 2 daqiqadan eski</span>
+    </div>
+    {order && <div className="warn">Tanlangan buyurtma: <b>{order.id}</b> — {order.address}. Xaritada yoki ro‘yxatda bo‘sh kuryerni tanlang. <button className="ghost" onClick={() => setPick(null)}>Bekor</button></div>}
+    <MultiMap markers={markers} height={480} fit={!fitted || Boolean(order)} />
+    {showPlaces && places && <p className="muted">Joylar: {places.places.length} ta ({new Date(places.updatedAt).toLocaleDateString('uz-UZ')}{places.snapshot ? ', saqlangan nusxa' : ''}) · manba: © OpenStreetMap hissadorlari (ODbL). Faqat OSM’da mavjud joylar ko‘rsatiladi.</p>}
     <div className="grid2" style={{ marginTop: 14 }}>
-      <div><h3>Faol buyurtmalar ({d.orders.length})</h3>{d.orders.map(o => <p key={o.id}><b>{o.id}</b> · <span className={'badge ' + badge(o.status)}>{o.status}</span> · {o.address}</p>)}</div>
-      <div><h3>Kuryerlar ({d.couriers.length})</h3>{d.couriers.map(c => <p key={c.id}><b>{c.name}</b> · {c.activeOrderId ? `buyurtmada (${c.activeOrderId})` : 'bo‘sh'} · {c.location ? `oxirgi nuqta ${fmtDate(c.location.at)}` : 'joylashuv yo‘q'}</p>)}</div>
+      <div><h3>Kuryer kutayotgan buyurtmalar ({assignable.length})</h3>
+        {assignable.length === 0 && <p className="muted">Yo‘q</p>}
+        {assignable.map(o => <p key={o.id} className={pick === o.id ? 'picked' : ''}><b>{o.id}</b> {rt.isNew(o) && <span className="new-badge">YANGI</span>} · {o.address} <button className="ghost" onClick={() => setPick(o.id)}>Kuryer tanlash</button></p>)}
+        {order && <><h3>Yaqin bo‘sh kuryerlar</h3>{candidates.length === 0 && <p className="muted">Bo‘sh kuryer yo‘q</p>}
+          {candidates.map(c => <p key={c.id}><b>{c.name}</b> · {c.isOnline ? 'online' : 'offline'} · {dist(c) != null ? `${(dist(c) / 1000).toFixed(1)} km` : 'masofa noma’lum'}{c.gpsStale ? ' (GPS eskirgan)' : ''} <button onClick={() => assign(c)}>Biriktirish</button></p>)}</>}
+      </div>
+      <div><h3>Kuryerlar ({d.couriers.length})</h3>{d.couriers.map(c => <p key={c.id}><b>{c.name}</b> · {courierState(c)} · <span className={c.gpsStale ? 'error' : 'muted'}>{c.location ? ago(c.gpsAgeSec) : 'GPS yo‘q'}</span></p>)}</div>
     </div></section>;
 }
+const PLACE_LABEL = { restaurant: 'Restoran', cafe: 'Kafe', fast_food: 'Fast-food', supermarket: 'Supermarket', pharmacy: 'Dorixona', shop: 'Do‘kon' };
 
 // ---------------- Kuryerlar ----------------
 function Couriers({ call, flash }) {
@@ -178,6 +230,28 @@ function Couriers({ call, flash }) {
         <td>{c.activeOrderId ? `🛵 ${c.activeOrderId}` : c.isOnline ? '🟢 online' : '⚪ offline'}</td>
         <td>{c.status !== 'approved' && <button onClick={() => setSt(c, 'approved')}>Tasdiqlash</button>} {c.status !== 'blocked' && <button className="danger" onClick={() => setSt(c, 'blocked')}>Bloklash</button>}</td></tr>)}
     </tbody></table></div></section>;
+}
+
+function Payouts({ call, flash }) {
+  const [d, setD] = useState(null), [pay, setPay] = useState(null), [hist, setHist] = useState(null);
+  const load = useCallback(() => call('/api/admin/payouts').then(setD).catch(e => flash(e.message, 'error')), [call, flash]);
+  useEffect(() => { load(); }, [load]);
+  if (!d) return null;
+  const save = async e => { e.preventDefault(); try { await call(`/api/admin/couriers/${pay.courierId}/payouts`, { method: 'POST', body: { amount: Number(pay.amount), note: pay.note } }); flash('To‘lov qayd etildi'); setPay(null); load(); } catch (err) { flash(err.message, 'error'); } };
+  const showHist = async c => { try { setHist({ ...c, ...(await call(`/api/admin/couriers/${c.courierId}/payouts`)) }); } catch (e) { flash(e.message, 'error'); } };
+  return <section className="panel">
+    <div className="row between"><h2>Kuryerlar hisob-kitobi</h2><span className="muted">Daromad faqat PIN bilan yetkazilgan buyurtmalar uchun</span></div>
+    {!d.enabled && <p className="warn">To‘lovlarni qayd etish hali yoqilmagan (008 migratsiyasi). Daromad hisoblanmoqda, lekin “to‘landi” deb belgilab bo‘lmaydi.</p>}
+    {pay && <form className="card-form row" onSubmit={save}><b>{pay.name}</b><label>Summa (so‘m)<input type="number" min="1" max={pay.balance} value={pay.amount} onChange={e => setPay({ ...pay, amount: e.target.value })} required /></label>
+      <label>Izoh<input value={pay.note} onChange={e => setPay({ ...pay, note: e.target.value })} maxLength={300} placeholder="Masalan: naqd, 1-hafta" /></label><button>Saqlash</button><button type="button" className="ghost" onClick={() => setPay(null)}>Bekor</button></form>}
+    <div className="scroll"><table><thead><tr><th>Kuryer</th><th>Yetkazdi</th><th>Ishlab topdi</th><th>To‘landi</th><th>Kutilayotgan to‘lov</th><th>Oxirgi to‘lov</th><th></th></tr></thead><tbody>
+      {d.couriers.map(c => <tr key={c.courierId}><td><b>{c.name}</b><br /><span className="muted">{c.phone}</span></td><td>{c.delivered}</td><td>{money(c.earned)}</td><td>{money(c.paid)}</td>
+        <td><b className={c.balance > 0 ? 'due' : ''}>{money(c.balance)}</b></td><td>{c.lastPaidAt ? fmtDate(c.lastPaidAt) : '—'}</td>
+        <td>{d.enabled && c.balance > 0 && <button onClick={() => setPay({ ...c, amount: c.balance, note: '' })}>To‘lov qayd etish</button>} {d.enabled && <button className="ghost" onClick={() => showHist(c)}>Tarix</button>}</td></tr>)}
+    </tbody></table></div>
+    {hist && <div className="card-form"><div className="row between"><h3>{hist.name} — to‘lovlar tarixi</h3><button className="ghost" onClick={() => setHist(null)}>Yopish</button></div>
+      {hist.history.length === 0 ? <p className="muted">To‘lovlar yo‘q</p> : <table><tbody>{hist.history.map(h => <tr key={h.id}><td>{fmtDate(h.paidAt)}</td><td><b>{money(h.amount)}</b></td><td>{h.note || ''}</td></tr>)}</tbody></table>}</div>}
+  </section>;
 }
 
 // ---------------- Katalog ----------------
@@ -286,21 +360,48 @@ function Settings({ call, flash }) {
     <p className="muted">Yangi summa shundan keyin yetkaziladigan buyurtmalarga qo‘llanadi. Bekor qilingan buyurtmalar uchun daromad hisoblanmaydi.</p></section>;
 }
 
+function CouriersTab(props) { return <><Couriers {...props} /><Payouts {...props} /></>; }
 const TABS = [['orders', 'Buyurtmalar'], ['live', 'Jonli xarita'], ['couriers', 'Kuryerlar'], ['catalog', 'Katalog'], ['stats', 'Statistika'], ['notifications', 'Bildirishnomalar'], ['settings', 'Sozlamalar']];
 function App() {
   const session = useAdminSession();
   const [tab, setTab] = useState(() => location.hash.slice(1) || 'orders');
   const [msg, setMsg] = useState(null);
+  const [newCount, setNewCount] = useState(0);
   const flash = useCallback((text, kind = 'success') => { setMsg({ text, kind }); setTimeout(() => setMsg(null), 3500); }, []);
+  const rt = useAdminRealtime(session.getHeaders, Boolean(session.me));
   useEffect(() => { location.hash = tab; }, [tab]);
-  const view = useMemo(() => ({ orders: Orders, live: Live, couriers: Couriers, catalog: Catalog, stats: Stats, notifications: Notifications, settings: Settings }[tab] || Orders), [tab]);
-  const View = view;
+  // Yangi buyurtmalar soni (badge) — real vaqt hodisasi kelganda va zaxira sifatida 30 s da
+  useEffect(() => {
+    if (!session.me) return undefined;
+    let first = true;
+    const check = async () => {
+      try {
+        const list = await session.call('/api/admin/orders?status=' + encodeURIComponent('Qabul qilindi'));
+        const fresh = list.filter(rt.isNew);
+        setNewCount(fresh.length);
+        // SSE uzilgan paytda kelgan buyurtmalar uchun ham ovoz (birinchi yuklashda emas)
+        if (!first) fresh.forEach(o => rt.alertNew(o.id));
+        else fresh.forEach(o => rt.markAlerted(o.id));
+        first = false;
+      } catch { /* jim */ }
+    };
+    check();
+    const t = setInterval(check, 30000);
+    return () => clearInterval(t);
+  }, [session.me, rt.version, rt.isNew]); // eslint-disable-line
+  useEffect(() => { document.title = (newCount ? `(${newCount}) ` : '') + 'Kosonsoy Express — Admin'; }, [newCount]);
+  const View = useMemo(() => ({ orders: Orders, live: Live, couriers: CouriersTab, catalog: Catalog, stats: Stats, notifications: Notifications, settings: Settings }[tab] || Orders), [tab]);
   return <main className="wrap">
     <header className="top"><div><h1>Kosonsoy Express</h1><p>Administrator boshqaruv paneli</p></div>{session.me ? <div className="row"><span>{session.me.email || 'admin kaliti (zaxira)'}</span><button className="ghost light" onClick={session.logout}>Chiqish</button></div> : <strong>ADMIN</strong>}</header>
     {!session.ready ? <section className="panel">Yuklanmoqda…</section> : !session.me ? <Login session={session} /> : <>
-      <nav className="tabs">{TABS.map(([id, l]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{l}</button>)}</nav>
+      <nav className="tabs">{TABS.map(([id, l]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{l}{id === 'orders' && newCount > 0 && <span className="tab-count">{newCount}</span>}</button>)}</nav>
+      <div className="rt-bar">
+        <span className={rt.connected ? 'ok' : 'muted'}>{rt.connected ? '● Real vaqt ulangan' : '○ Qayta ulanmoqda…'}</span>
+        {!rt.soundOn ? <button onClick={rt.enableSound}>🔔 Yangi buyurtma ovozini yoqish</button> : <button className="ghost" onClick={rt.disableSound}>🔕 Ovozni o‘chirish</button>}
+        {rt.soundOn && rt.audioBlocked && <span className="error">Brauzer ovozni blokladi — sahifaning istalgan joyini bir marta bosing.</span>}
+      </div>
       {session.mode === 'key' && <p className="warn">Siz zaxira admin kaliti bilan kirdingiz. Email orqali kirish tavsiya etiladi.</p>}
-      <View call={session.call} flash={flash} />
+      <View call={session.call} flash={flash} rt={rt} />
     </>}
     {msg && <div className={'flash ' + msg.kind}>{msg.text}</div>}
   </main>;

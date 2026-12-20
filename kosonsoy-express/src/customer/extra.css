@@ -61,7 +61,7 @@
 .ke-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:40;background:#fff6d6;color:#5c4400;border-radius:14px;padding:10px 14px;font-size:12px;box-shadow:0 6px 20px #0002;max-width:92vw}
 
 /* Pastki menyu: Savat markazda, ajralib turadi */
-@media(max-width:760px){
+@media(max-width:1023px){
   /* 5 ta teng ustun: Savat har qanday ekranda AYNAN o'rtada */
   .bottom-nav{display:grid!important;grid-template-columns:repeat(5,1fr);justify-items:center;align-items:center;padding-left:4px;padding-right:4px}
   .bottom-nav button{width:100%;max-width:86px}

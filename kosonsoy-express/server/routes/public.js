@@ -54,6 +54,12 @@ export function publicRoutes(d) {
 
   r.get('/api/statuses', (req, res) => res.json(STATUSES));
 
+  // Kosonsoydagi haqiqiy joylar (OpenStreetMap). Soxta joy yo'q; 24 soat kesh.
+  r.get('/api/places', h(async (req, res) => {
+    try { res.set('cache-control', 'public, max-age=3600'); res.json(await d.places.list()); }
+    catch { res.status(503).json({ error: 'Xarita ma’lumotlari vaqtincha mavjud emas.' }); }
+  }));
+
   r.get('/api/catalog', h(async (req, res) => {
     res.set('cache-control', 'public, max-age=30');
     res.json(await d.catalogCache.get());
@@ -84,7 +90,11 @@ export function publicRoutes(d) {
     const order = await getOrderByPublicId(pool, req.params.publicId.toLowerCase());
     if (!order) throw notFound('Buyurtma topilmadi.');
     const tracking = await d.delivery.trackingFor(pool, order);
-    const body = { ...publicView(order), courier: tracking?.courier ?? null, courierLocation: tracking?.location ?? null };
+    // Holatlar tarixi (faqat holat va vaqt — kim o'zgartirgani ko'rsatilmaydi)
+    const { rows: ev } = await pool.query(
+      `select to_status, min(created_at) as at from public.order_events where order_id = $1 and to_status is not null group by to_status`, [order.id]);
+    const timeline = [{ status: 'Qabul qilindi', at: order.createdAt }, ...ev.filter(e => e.to_status !== 'Qabul qilindi').map(e => ({ status: e.to_status, at: e.at }))];
+    const body = { ...publicView(order), timeline, courier: tracking?.courier ?? null, courierLocation: tracking?.location ?? null };
     if (order.paymentMethod === 'payme' && order.paymentStatus === 'pending' && cfg.payme) {
       body.payment = { provider: 'payme', url: checkoutUrl(cfg.payme, order, `${cfg.siteUrl}/?order=${order.publicId}`) };
     }
