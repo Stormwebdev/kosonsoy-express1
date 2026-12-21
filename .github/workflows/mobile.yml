@@ -93,12 +93,12 @@ jobs:
       - name: iOS loyihasi
         working-directory: mobile/apps/${{ matrix.app }}
         run: npx expo prebuild -p ios --no-install && cd ios && pod install
-      - name: Simulyator uchun yig'ish (imzosiz)
+      - name: Simulyator uchun yig'ish (mahalliy imzo — Keychain uchun shart)
         working-directory: mobile/apps/${{ matrix.app }}/ios
         run: |
           set -o pipefail
           WS=$(ls -d *.xcworkspace | head -1); SCHEME="${WS%.xcworkspace}"
-          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > /tmp/xcode.log 2>&1 || {
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES build > /tmp/xcode.log 2>&1 || {
             grep -nE "error:|\*\* BUILD FAILED" /tmp/xcode.log | head -8 | while read -r l; do echo "::error title=xcode ${{ matrix.app }}::$l"; done
             tail -60 /tmp/xcode.log; exit 1
           }
