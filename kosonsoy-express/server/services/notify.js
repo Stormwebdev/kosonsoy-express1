@@ -30,10 +30,16 @@ export function createNotifier({ pool, push = null, sms = null, logger = console
       if (!n.user_id) return { status: 'skipped', error: 'foydalanuvchi yo‘q' };
       const { rows: subs } = await pool.query('select id, endpoint, p256dh, auth from public.push_subscriptions where user_id = $1', [n.user_id]);
       if (!subs.length) return { status: 'skipped', error: 'push obunasi yo‘q' };
+      // Mijoz xabarni bosganda aynan shu buyurtma sahifasi ochiladi (public_id — faqat egasiga yuboriladi)
+      let url = n.recipient_type === 'courier' ? '/courier/' : '/';
+      if (n.recipient_type === 'customer' && n.order_id) {
+        const { rows: [o] } = await pool.query('select public_id from public.orders where id = $1 and customer_user_id = $2', [n.order_id, n.user_id]);
+        if (o) url = `/?order=${o.public_id}`;
+      }
       let sent = 0, lastErr = null;
       for (const s of subs) {
         try {
-          const r = await push.send(s, { title: n.title, body: n.body, orderId: n.order_id, url: n.recipient_type === 'courier' ? '/courier/' : '/' });
+          const r = await push.send(s, { title: n.title, body: n.body, orderId: n.order_id, url });
           if (r === 'gone') await pool.query('delete from public.push_subscriptions where id = $1', [s.id]);
           else { sent++; await pool.query('update public.push_subscriptions set last_used_at = now() where id = $1', [s.id]); }
         } catch (e) { lastErr = e; }

@@ -10,6 +10,7 @@ import { listCouriers, getCourier, createCourier, updateCourier, getSetting, set
 import { listAssignmentsForOrder } from '../services/delivery.js';
 import { IMAGE_MIME } from '../services/storage.js';
 import { rateLimit } from '../ratelimit.js';
+import { GPS_STALE_SEC } from '../services/gps-state.js';
 import { VEHICLES, validateName, validatePassword } from './public.js';
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -159,7 +160,7 @@ export function adminRoutes(d) {
         return { id: c.id, name: `${c.first_name} ${c.last_name}`, phone: c.phone, vehicleType: c.vehicle_type, isOnline: c.is_online,
           avatarUrl: c.avatar_path ? storage?.publicUrl('avatars', c.avatar_path) ?? null : null,
           activeOrderId: c.active_order_id, activeAssignmentStatus: c.active_assignment_status, busy: Boolean(c.active_order_id),
-          location: c.last_lat != null ? { lat: c.last_lat, lng: c.last_lng, at: c.last_location_at } : null, gpsAgeSec: ageSec, gpsStale: ageSec == null || ageSec > 120 };
+          location: c.last_lat != null ? { lat: c.last_lat, lng: c.last_lng, at: c.last_location_at } : null, gpsAgeSec: ageSec, gpsStale: ageSec == null || ageSec > GPS_STALE_SEC, gpsState: d.gpsState.view(c.id, ageSec) };
       }),
     });
   }));

@@ -1,8 +1,9 @@
 // Mijoz ilovasi uchun hooklar: katalog (bazadan), autentifikatsiya va profil.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as fallback from '../data/catalog.js';
 import { request, readLS } from '../shared/api.js';
 import { getAuth, currentToken, authErrorText } from '../shared/auth.js';
+import { disablePush } from '../shared/push.js';
 
 /** API katalogini eski UI shakliga o'tkazadi (dizayn o'zgarmasligi uchun). */
 function adapt(api) {
@@ -116,20 +117,42 @@ export function useCustomerAuth() {
     if (error) throw new Error(authErrorText(error));
   }, [state.client]);
 
-  const signOut = useCallback(async () => { await state.client?.auth.signOut(); setState(s => ({ ...s, profile: null })); }, [state.client]);
+  const signOut = useCallback(async () => { await disablePush('customer', await currentToken(state.client)).catch(() => {}); await state.client?.auth.signOut(); setState(s => ({ ...s, profile: null })); }, [state.client]);
 
   return { ...state, features: state.config?.features || {}, token, refresh, signIn, signUp, signInGoogle, signOut, setProfile: p => setState(s => ({ ...s, profile: p })) };
 }
 
-/** Kirgan mijozning o'qilmagan bildirishnomalari soni (60 s da yangilanadi). */
-export function useUnread(auth) {
-  const [unread, setUnread] = useState(0);
-  const getToken = auth.token, hasProfile = Boolean(auth.profile);
+/**
+ * Kirgan mijozning bildirishnomalari: sahifa ko'rinib turganda 12 s, fonda 60 s da yangilanadi; push kelganda — darhol.
+ * onNew FAQAT sahifa ochiq turganda kelgan yangi xabarlar uchun, har xabarga bir marta chaqiriladi: birinchi yuklash
+ * "boshlang'ich nuqta" bo'ladi, oxirgi ID esa localStorage'da — qayta yuklash yoki ikkinchi oyna ovozni takrorlamaydi.
+ */
+export function useNotifications(auth, onNew) {
+  const [data, setData] = useState({ unread: 0, items: null });
+  const uid = auth.profile?.id ?? null, getToken = auth.token;
+  const cb = useRef(onNew); cb.current = onNew;
+  const primed = useRef(null);
   const load = useCallback(async () => {
-    const token = await getToken();
-    if (!token) { setUnread(0); return; }
-    try { setUnread((await request('/api/me/notifications', { token })).unread); } catch { /* jim */ }
-  }, [getToken]);
-  useEffect(() => { if (!hasProfile) { setUnread(0); return undefined; } load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [hasProfile, load]);
-  return [unread, load];
+    if (!uid) return;
+    let d;
+    try { const token = await getToken(); if (!token) return; d = await request('/api/me/notifications', { token }); } catch { return; }
+    setData(d);
+    const key = 'ke-notif-last-' + uid;
+    const last = Number(localStorage.getItem(key)) || 0, max = Math.max(last, ...d.items.map(n => n.id));
+    localStorage.setItem(key, String(max));
+    if (primed.current === uid) { const fresh = d.items.filter(n => n.id > last && !n.read); if (fresh.length) cb.current?.(fresh); }
+    primed.current = uid;
+  }, [uid, getToken]);
+  useEffect(() => {
+    if (!uid) { setData({ unread: 0, items: null }); primed.current = null; return undefined; }
+    let at = Date.now(); load();
+    const tick = () => { if (document.hidden && Date.now() - at < 60_000) return; at = Date.now(); load(); };
+    const t = setInterval(tick, 12_000);
+    const onVisible = () => { if (!document.hidden) load(); };
+    const onMsg = e => { if (e.data?.type === 'notification') load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    navigator.serviceWorker?.addEventListener('message', onMsg);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVisible); navigator.serviceWorker?.removeEventListener('message', onMsg); };
+  }, [uid, load]);
+  return { ...data, load };
 }

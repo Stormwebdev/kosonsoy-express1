@@ -10,6 +10,8 @@ import { activeAssignmentForCourier } from '../services/delivery.js';
 import { IMAGE_MIME } from '../services/storage.js';
 import { rateLimit } from '../ratelimit.js';
 import { VEHICLES } from './public.js';
+import { GPS_REPORTS } from '../services/gps-state.js';
+import { isLatLng } from '../geo.js';
 
 export function courierRoutes(d) {
   const r = Router();
@@ -17,6 +19,8 @@ export function courierRoutes(d) {
   const anyCourier = d.auth.requireCourier({ approvedOnly: false });
   const approved = d.auth.requireCourier({ approvedOnly: true });
   const gpsLimiter = rateLimit({ windowMs: 60_000, max: d.limits.gps ?? 40, message: 'GPS juda tez-tez yuborilmoqda.', key: req => `gps:${req.user?.id}` });
+  const stateLimiter = rateLimit({ windowMs: 60_000, max: d.limits.gps ?? 30, message: 'Juda ko‘p so‘rov.', key: req => `gpss:${req.user?.id}` });
+  const routeLimiter = rateLimit({ windowMs: 60_000, max: d.limits.gps ?? 15, message: 'Yo‘nalish juda tez-tez so‘ralmoqda.', key: req => `route:${req.user?.id}` });
   const view = c => ({ ...c, avatarUrl: c.avatarPath ? storage?.publicUrl('avatars', c.avatarPath) ?? null : null });
 
   r.get('/api/courier/me', anyCourier, h(async (req, res) => res.json(view(req.courier))));
@@ -42,7 +46,10 @@ export function courierRoutes(d) {
   r.post('/api/courier/me/online', approved, h(async (req, res) => {
     const online = req.body?.online === true;
     if (!online && await activeAssignmentForCourier(pool, req.user.id)) throw bad('Faol buyurtma tugamaguncha offline bo‘lib bo‘lmaydi.');
-    res.json(view(await updateCourier(pool, req.user.id, { isOnline: online })));
+    const c = await updateCourier(pool, req.user.id, { isOnline: online });
+    if (!online) d.gpsState.set(req.user.id, 'off'); // ish tugadi — kuzatuv ham tugaydi
+    d.emitCourier({ id: req.user.id, isOnline: online, ...(online ? {} : { gpsState: 'off' }) });
+    res.json(view(c));
   }));
 
   /** Joriy (taklif qilingan yoki qabul qilingan) buyurtma — mijoz ma'lumotlari faqat shu buyurtma davomida. */
@@ -92,6 +99,26 @@ export function courierRoutes(d) {
   r.post('/api/courier/location', approved, gpsLimiter, h(async (req, res) => {
     const points = Array.isArray(req.body?.points) ? req.body.points : [req.body];
     res.json(await delivery.recordLocations({ courierId: req.user.id, points }));
+  }));
+
+  /** GPS holati (yoqildi / o'chirildi / ruxsat yo'q) — admin aniq sababni ko'rishi uchun. */
+  r.post('/api/courier/gps-state', approved, stateLimiter, h(async (req, res) => {
+    const state = req.body?.state;
+    if (!GPS_REPORTS.includes(state)) throw bad('GPS holati noto‘g‘ri.');
+    if (d.gpsState.set(req.user.id, state)) d.emitCourier({ id: req.user.id, gpsState: state === 'on' ? undefined : state });
+    res.json({ ok: true });
+  }));
+
+  /** Ichki navigatsiya: kuryerning joriy nuqtasidan O'ZIGA biriktirilgan buyurtma manziligacha yo'l. */
+  r.get('/api/courier/assignments/:id/route', approved, routeLimiter, h(async (req, res) => {
+    const id = assignmentId(req);
+    const from = { lat: Number(req.query.lat || NaN), lng: Number(req.query.lng || NaN) };
+    if (!isLatLng(from.lat, from.lng)) throw bad('Joylashuvingiz aniqlanmadi. GPS’ni yoqing.');
+    const a = await activeAssignmentForCourier(pool, req.user.id);
+    if (!a || a.id !== id) throw notFound('Buyurtma topilmadi.');
+    const o = await getOrder(pool, a.orderId);
+    if (o.deliveryLat == null) throw bad('Bu buyurtmada xarita nuqtasi yo‘q.');
+    res.json(await d.router.route(from, { lat: o.deliveryLat, lng: o.deliveryLng }, req.courier.vehicleType));
   }));
 
   r.get('/api/courier/history', anyCourier, h(async (req, res) => {

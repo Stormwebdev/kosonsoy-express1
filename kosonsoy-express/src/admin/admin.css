@@ -75,3 +75,9 @@ b.due{color:#b45309}
   td.addr{max-width:none}
   .panel.scroll{overflow:visible}
 }
+
+button.mini{padding:4px 9px;font-size:12px}
+.pop-assign{display:grid;gap:6px;margin-top:4px}.pop-assign select{min-width:0;width:100%}
+.ke-tip{padding:2px 7px;border-radius:7px;font-size:11px;font-weight:700;color:#18392d;border:0;box-shadow:0 1px 5px #0004}.ke-tip:before{display:none}
+/* Tor ekranda uzun qiymatlar sahifani emas, o'z blokini o'raydi */
+.grid2>*,.row>*{min-width:0}.grid2 p{overflow-wrap:anywhere}

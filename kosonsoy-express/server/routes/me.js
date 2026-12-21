@@ -104,12 +104,13 @@ export function meRoutes(d) {
   // --- Bildirishnomalar (in-app) ---
   r.get('/api/me/notifications', h(async (req, res) => {
     const { rows } = await pool.query(
-      `select id, order_id, event, title, body, read_at, created_at from public.notifications
-        where user_id = $1 and channel = 'inapp' order by created_at desc limit 50`, [req.user.id]);
-    res.json({ unread: rows.filter(x => !x.read_at).length, items: rows.map(x => ({ id: x.id, orderId: x.order_id, event: x.event, title: x.title, body: x.body, read: Boolean(x.read_at), createdAt: x.created_at })) });
+      `select n.id, n.order_id, o.public_id, n.event, n.title, n.body, n.read_at, n.created_at from public.notifications n
+         left join public.orders o on o.id = n.order_id and o.customer_user_id = n.user_id
+        where n.user_id = $1 and n.channel = 'inapp' and n.recipient_type = 'customer' order by n.id desc limit 50`, [req.user.id]);
+    res.json({ unread: rows.filter(x => !x.read_at).length, items: rows.map(x => ({ id: x.id, orderId: x.order_id, publicId: x.public_id ?? null, event: x.event, title: x.title, body: x.body, read: Boolean(x.read_at), createdAt: x.created_at })) });
   }));
   r.post('/api/me/notifications/read', h(async (req, res) => {
-    await pool.query(`update public.notifications set read_at = now() where user_id = $1 and channel = 'inapp' and read_at is null`, [req.user.id]);
+    await pool.query(`update public.notifications set read_at = now() where user_id = $1 and channel = 'inapp' and recipient_type = 'customer' and read_at is null`, [req.user.id]);
     res.json({ ok: true });
   }));
 

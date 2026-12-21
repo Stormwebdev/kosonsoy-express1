@@ -1,6 +1,6 @@
 // Kosonsoy Express — kuryer PWA service worker: ilova qobig'ini keshlash (offline ochilishi) va push bildirishnomalar.
 // API so'rovlari HECH QACHON keshlanmaydi.
-const CACHE = 'ke-courier-v1';
+const CACHE = 'ke-courier-v2';
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/courier/', '/courier/manifest.webmanifest', '/courier/icon.svg', '/brand-logo-transparent.png']))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('ke-courier-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

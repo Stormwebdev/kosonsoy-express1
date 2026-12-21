@@ -114,3 +114,11 @@ button.wide-banner.ke-map-cta{width:100%;border:0;text-align:left;cursor:pointer
 .benefits>.ke-benefit-btn{display:flex;align-items:center;justify-content:center;gap:7px;flex-direction:column;text-align:center;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;border-radius:12px}
 .benefits>.ke-benefit-btn:hover{background:#ffffff12}
 .ke-pop{display:grid;gap:3px;min-width:180px}.ke-pop p{margin:2px 0}
+
+/* Telefonda 100vh brauzer panellari ostidagi joyni ham hisoblaydi va bo'sh sahifani ham aylantirib yuboradi */
+@supports (min-height: 100dvh) {
+  .app-shell { min-height: 100dvh; }
+  .main-content { min-height: calc(100dvh - 76px); }
+  @media (max-width: 1023px) { .main-content { min-height: calc(100dvh - 64px); } }
+}
+.main-content { box-sizing: border-box; }

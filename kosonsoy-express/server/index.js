@@ -58,7 +58,7 @@ try { bbox = parseBbox(v('DELIVERY_BBOX')); } catch (e) { fatal(e.message); }
 const app = createApp({
   pool, adminKey, adminKeyFallback: keyFallback, verifyToken, authAdmin, storage, notifier, push, sms, allowedOrigins,
   serveStatic: env.SERVE_STATIC === 'true' || !isProd,
-  cfg: { supabaseUrl, supabasePublishableKey: v('SUPABASE_PUBLISHABLE_KEY'), googleAuth: env.GOOGLE_AUTH_ENABLED === 'true', payme, bbox, siteUrl },
+  cfg: { supabaseUrl, supabasePublishableKey: v('SUPABASE_PUBLISHABLE_KEY'), googleAuth: env.GOOGLE_AUTH_ENABLED === 'true', payme, bbox, siteUrl, osrmUrl: v('OSRM_URL') },
 });
 
 const features = [verifyToken && 'email kirish', keyFallback && 'ADMIN_KEY zaxirasi', storage && 'rasmlar', push && 'push', sms && 'SMS', payme && `Payme${payme.test ? ' (test)' : ''}`].filter(Boolean);

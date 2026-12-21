@@ -16,10 +16,17 @@ function assertPublicSupabaseKey(mode) {
   }
 }
 
+// Eski Android telefonlar (Chrome/WebView 80+, Telegram ichki brauzeri). Buni olib tashlamang: standart nishonda Vite
+// "@media (max-width: …)" ni "@media (width <= …)" ga aylantiradi, Chrome 104 dan eski brauzerlar esa uni tushunmaydi
+// va BARCHA mobil qoidalarni tashlab yuboradi (telefonda desktop sidebar ochilib qolishining sababi shu edi).
+export const BROWSERS = ['chrome80', 'edge88', 'firefox78', 'safari14'];
+
 export default defineConfig(({ mode }) => (assertPublicSupabaseKey(mode), {
   plugins: [react()],
   server: { host: '0.0.0.0', proxy: { '/api': 'http://localhost:4000' } },
   build: {
+    target: BROWSERS,
+    cssTarget: BROWSERS,
     rollupOptions: {
       input: { main: resolve(import.meta.dirname, 'index.html'), admin: resolve(import.meta.dirname, 'admin.html'), courier: resolve(import.meta.dirname, 'courier/index.html') },
     },

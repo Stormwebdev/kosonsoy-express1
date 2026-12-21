@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Home, LayoutGrid, ShoppingCart, Heart, User, Search, MapPin, Bell, ChevronRight, ArrowLeft, Plus, Minus, Trash2, Clock, Star, Bike, ShieldCheck, Crown, Utensils, Filter, SlidersHorizontal, Check, ClipboardList, CreditCard, Gift, Truck, X, Menu, Send, Headphones } from 'lucide-react';
 import './style.css';
@@ -8,18 +8,19 @@ import { Timeline } from './customer/Timeline.jsx';
 import { pics } from './data/catalog.js';
 import { request, money, readLS } from './shared/api.js';
 import { PickerMap, TrackMap, MultiMap, distanceM } from './shared/maps.jsx';
-import { useCatalog, useCustomerAuth, useUnread, rememberOrder } from './customer/hooks.js';
+import { useCatalog, useCustomerAuth, useNotifications, rememberOrder } from './customer/hooks.js';
+import { armSound, playChime } from './shared/sound.js';
 import { AuthModal, ProfilePage, OrdersPage, AddressesPage, NotificationsPage, InfoPage, LABELS } from './customer/account.jsx';
 
 function Logo() { return <div className="brand"><img src="/brand-logo-transparent.png" alt="Kosonsoy Express" /></div>; }
 const PAGE_FOR = { food: 'restaurants', parcel: 'parcel', market: 'supermarket', pharmacy: 'pharmacy', shops: 'shops', services: 'services' };
+const DONE = new Set(['Yetkazildi', 'Bekor qilindi']);
 const EN_ROUTE = new Set(['Kuryer yo‘lga chiqdi', 'Yetkazilmoqda']);
 const VEHICLE = { foot: 'Piyoda', bicycle: 'Velosiped', scooter: 'Skuter', motorcycle: 'Mototsikl', car: 'Avtomobil' };
 
 function App() {
   const cat = useCatalog();
   const auth = useCustomerAuth();
-  const [unread, refreshUnread] = useUnread(auth);
   const { categories, restaurants, products, vendors } = cat;
 
   const [page, setPage] = useState(() => new URLSearchParams(location.search).get('order') ? 'tracking' : 'home');
@@ -72,6 +73,17 @@ function App() {
 
   const notify = useCallback(t => { setToast(t); setTimeout(() => setToast(''), 2600); }, []);
   const go = p => { setPage(p); setMobileMenu(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const openOrder = o => { setTrackError(''); setOrder(o); go('tracking'); };
+  // Yangi xabar: ovoz + yozuv (har xabar uchun bir marta; eski xabarlar uchun chalinmaydi)
+  const notif = useNotifications(auth, fresh => { playChime(); notify(fresh.length > 1 ? `${fresh.length} ta yangi xabar` : `${fresh[0].title}: ${fresh[0].body}`); });
+  const unread = notif.unread;
+  useEffect(() => armSound(), []);
+  const openRef = useRef(openOrder); openRef.current = openOrder;
+  useEffect(() => { // push xabar bosilganda sayt allaqachon ochiq bo'lsa
+    const onMsg = e => { if (e.data?.type !== 'open') return; const id = new URL(e.data.url, location.origin).searchParams.get('order'); if (id) openRef.current({ publicId: id }); };
+    navigator.serviceWorker?.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMsg);
+  }, []);
   useEffect(() => { window.__go = go; }); // avtomatik vizual testlar uchun sahifa almashtirish
   const count = cartLines.reduce((a, b) => a + b.qty, 0), total = cartLines.reduce((a, b) => a + b.price * b.qty, 0);
   const add = p => {
@@ -83,17 +95,25 @@ function App() {
   const toggleFav = key => setFavorites(old => old.includes(key) ? old.filter(x => x !== key) : [...old, key]);
 
   // --- Buyurtma holati: yo'lda bo'lsa har 5 s, aks holda har 15 s ---
+  const isGuest = auth.ready && !auth.profile;
+  const known = useRef({}); // mehmon uchun: oxirgi ko'rilgan holat (kirgan mijozga xabar serverdan keladi)
   const refreshOrder = useCallback(async () => {
-    if (!order?.publicId) return;
-    try { const d = await request(`/api/orders/${order.publicId}`); setOrder(o => ({ ...o, ...d })); setTrackError(''); }
-    catch (e) { setTrackError(e.message); }
-  }, [order?.publicId]);
+    const id = order?.publicId;
+    if (!id) return;
+    try {
+      const d = await request(`/api/orders/${id}`);
+      setOrder(o => o?.publicId === id ? { ...o, ...d } : o); setTrackError('');
+      if (isGuest && known.current.id === id && known.current.status !== d.status) { playChime(); notify(`Buyurtma ${d.id}: ${d.status}`); }
+      known.current = { id, status: d.status };
+    } catch (e) { setTrackError(e.message); }
+  }, [order?.publicId, isGuest, notify]);
+  const watching = page === 'tracking' || (isGuest && order?.status && !DONE.has(order.status));
   useEffect(() => {
-    if (page !== 'tracking' || !order?.publicId) return undefined;
+    if (!watching || !order?.publicId) return undefined;
     refreshOrder();
     const t = setInterval(refreshOrder, EN_ROUTE.has(order?.status) ? 5000 : 15000);
     return () => clearInterval(t);
-  }, [page, order?.publicId, order?.status, refreshOrder]);
+  }, [watching, order?.publicId, order?.status, refreshOrder]);
 
   const fillFromPoint = async p => {
     setPoint(p);
@@ -187,9 +207,9 @@ function App() {
         </>}</>}
       {page === 'favorites' && <><Header title="Sevimlilar" sub="Saqlab qo‘ygan restoran va mahsulotlaringiz" />{favorites.length === 0 ? <div className="empty"><Heart size={54} /><h2>Sevimlilar hozircha bo‘sh</h2><p>Yoqtirgan restoran va mahsulotlaringizni yurakcha orqali saqlang.</p><button className="primary" onClick={() => go('restaurants')}>Restoranlarni ko‘rish</button></div> : <><div className="restaurant-list">{restaurants.filter(r => favorites.includes(r.id)).map(r => RestaurantCard({ r, wide: true }))}</div><div className="product-grid">{products.filter(p => favorites.includes('p' + p.id)).map(p => ProductCard({ p }))}</div></>}</>}
       {page === 'profile' && <ProfilePage auth={auth} go={go} openLogin={() => setLoginOpen(true)} notify={notify} Header={Header} />}
-      {page === 'orders' && <OrdersPage auth={auth} go={go} Header={Header} openOrder={o => { setOrder(o); go('tracking'); }} />}
+      {page === 'orders' && <OrdersPage auth={auth} go={go} Header={Header} openOrder={openOrder} />}
       {page === 'addresses' && <AddressesPage auth={auth} Header={Header} notify={notify} openLogin={() => setLoginOpen(true)} />}
-      {page === 'notifications' && <NotificationsPage auth={auth} Header={Header} notify={notify} refreshUnread={refreshUnread} openLogin={() => setLoginOpen(true)} />}
+      {page === 'notifications' && <NotificationsPage auth={auth} Header={Header} notify={notify} notif={notif} openOrder={openOrder} openLogin={() => setLoginOpen(true)} />}
       {['payments', 'bonus', 'help'].includes(page) && <InfoPage kind={page} Header={Header} features={auth.features} />}
       {page === 'services' && <><Header title="Xizmatlar" sub="Kosonsoydagi qulay xizmatlar" /><div className="category-large-grid">{[['🧹', 'Uy tozalash'], ['🔧', 'Usta chaqirish'], ['🚗', 'Avto xizmat'], ['💇', 'Go‘zallik xizmatlari'], ['📚', 'Ta’lim'], ['🐾', 'Boshqa xizmatlar']].map(([ic, t]) => <button key={t} className="category-large" onClick={() => notify(t + ' — tez orada ishga tushadi')}><span>{ic}</span><b>{t}</b><ChevronRight /></button>)}</div></>}
       {page === 'search' && <><Header title="Qidiruv" />{SearchBar()}<div className="section-head"><h2>{search ? `“${search}” bo‘yicha natijalar` : 'Mashhur mahsulotlar'}</h2></div><div className="product-grid">{products.filter(p => !search || p.name.toLowerCase().includes(search.toLowerCase()) || p.restaurant.toLowerCase().includes(search.toLowerCase())).map(p => ProductCard({ p }))}</div><div className="restaurant-list">{restaurants.filter(r => !search || r.name.toLowerCase().includes(search.toLowerCase())).map(r => RestaurantCard({ r, wide: true }))}</div></>}

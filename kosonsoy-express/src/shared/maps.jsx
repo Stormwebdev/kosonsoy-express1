@@ -1,13 +1,13 @@
 // Leaflet + OpenStreetMap xaritalari. OSM foydalanish qoidasi: mualliflik (attribution) majburiy,
 // og'ir tijoriy yuklama uchun keyinchalik o'z plitka provayderiga o'tish kerak.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Polyline, Popup, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 export const KOSONSOY = { lat: 41.2565, lng: 71.5458 };
-const TILE = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+export const TILE = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 
 const pinIcon = (color, emoji) => L.divIcon({
   className: 'ke-pin',
@@ -38,9 +38,10 @@ function Recenter({ center, zoom }) {
   useEffect(() => { if (center) map.setView([center.lat, center.lng], zoom ?? map.getZoom(), { animate: false }); }, [center?.lat, center?.lng]); // eslint-disable-line
   return null;
 }
-function FitBounds({ points }) {
+function FitBounds({ points, fitKey }) {
   const map = useMap();
-  const key = points.map(p => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join('|');
+  // fitKey berilsa — xarita faqat u o'zgarganda qayta moslanadi (har GPS yangilanishida sakramaydi)
+  const key = fitKey ?? points.map(p => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join('|');
   useEffect(() => {
     if (points.length === 1) map.setView([points[0].lat, points[0].lng], 16, { animate: false });
     else if (points.length > 1) map.fitBounds(L.latLngBounds(points.map(p => [p.lat, p.lng])), { padding: [45, 45], maxZoom: 17, animate: false });
@@ -52,7 +53,7 @@ function ClickToSet({ onPick }) {
   return null;
 }
 /** Leaflet konteyneri o'lchami keyinroq o'zgarsa (masalan, sahifa ochilganda) xaritani qayta hisoblaydi. */
-function InvalidateSize() {
+export function InvalidateSize() {
   const map = useMap();
   useEffect(() => {
     const el = map.getContainer();
@@ -120,15 +121,16 @@ export function TrackMap({ destination, courier, courierStale = false, className
 }
 
 /** Admin uchun: ko'p nuqtali xarita (buyurtmalar va kuryerlar). */
-export function MultiMap({ markers, height = 420, onSelect, fit = true }) {
-  const pts = markers.filter(m => m.lat != null);
+export function MultiMap({ markers, height = 420, onSelect, fitKey, fitPoints, focus }) {
+  const pts = markers.filter(m => m.lat != null), fitTo = fitPoints?.length ? fitPoints : pts;
   return (
-    <div style={{ height, borderRadius: 16, overflow: 'hidden', border: '1px solid #e4ebe4' }}>
+    <div style={{ position: 'relative', zIndex: 0, height, borderRadius: 16, overflow: 'hidden', border: '1px solid #e4ebe4' }}>
       <MapContainer zoomAnimation={false} markerZoomAnimation={false} center={[KOSONSOY.lat, KOSONSOY.lng]} zoom={13} style={{ height: '100%', width: '100%' }}>
         <TileLayer url={TILE} attribution={ATTR} maxZoom={19} />
         <InvalidateSize />
-        {fit && pts.length > 0 && <FitBounds points={pts} />}
-        {pts.map(m => <Marker key={m.key} position={[m.lat, m.lng]} icon={icons[m.icon] || icons.order} title={m.title} eventHandlers={onSelect ? { click: () => onSelect(m) } : undefined}>{m.popup && <Popup maxWidth={280}>{m.popup}</Popup>}</Marker>)}
+        {fitTo.length > 0 && <FitBounds points={fitTo} fitKey={fitKey} />}
+        {focus && <Recenter center={focus} zoom={16} />}
+        {pts.map(m => <Marker key={m.key} position={[m.lat, m.lng]} icon={icons[m.icon] || icons.order} title={m.title} eventHandlers={onSelect ? { click: () => onSelect(m) } : undefined}>{m.label && <Tooltip permanent direction="bottom" offset={[0, 18]} className="ke-tip">{m.label}</Tooltip>}{m.popup && <Popup maxWidth={280}>{m.popup}</Popup>}</Marker>)}
       </MapContainer>
     </div>
   );

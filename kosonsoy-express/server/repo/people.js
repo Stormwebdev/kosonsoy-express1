@@ -92,7 +92,8 @@ export async function updateCourier(db, id, d) {
   return mapCourier(rows[0]);
 }
 export async function setCourierLocation(db, id, lat, lng, at) {
-  await db.query('update public.couriers set last_lat = $2, last_lng = $3, last_location_at = $4 where id = $1', [id, lat, lng, at]);
+  // Kechikib kelgan (offline navbatdagi) nuqta yangisining ustiga yozilmaydi
+  await db.query('update public.couriers set last_lat = $2, last_lng = $3, last_location_at = $4 where id = $1 and (last_location_at is null or last_location_at <= $4)', [id, lat, lng, at]);
 }
 export async function listCouriers(db, { status } = {}) {
   const { rows } = await db.query(

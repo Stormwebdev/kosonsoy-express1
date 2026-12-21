@@ -40,7 +40,7 @@ async function lockOwned(c, assignmentId, courierId) {
   return { a, order };
 }
 
-export function createDeliveryService({ pool, notifier = null, logger = console }) {
+export function createDeliveryService({ pool, notifier = null, logger = console, onLocation = () => {} }) {
   const notify = (fn, ...args) => { if (notifier) Promise.resolve(notifier[fn]?.(...args)).catch(e => logger.error(`[notify] ${e.message}`)); };
 
   async function assign({ orderId, courierId, adminId }) {
@@ -195,7 +195,10 @@ export function createDeliveryService({ pool, notifier = null, logger = console 
   }
 
   /**
-   * GPS nuqtalari: faqat kuryerning QABUL QILINGAN faol buyurtmasi bo'lsa va buyurtma GPS_ACTIVE holatda bo'lsa.
+   * GPS nuqtalari. Ikki rejim:
+   *   1) QABUL QILINGAN faol buyurtma (GPS_ACTIVE) — to'liq kuzatuv: tarix yoziladi, mijoz yo'lda ko'radi (tracking: true);
+   *   2) buyurtma yo'q, lekin kuryer ONLINE — faqat OXIRGI nuqta yangilanadi (tarixsiz), uni faqat admin ko'radi (live: true).
+   * Kuryer offline bo'lsa hech narsa saqlanmaydi.
    * Yetkazish nuqtasiga 300 m dan yaqinlashsa — holat avtomatik "Yetkazilmoqda".
    */
   async function recordLocations({ courierId, points, now = Date.now() }) {
@@ -214,11 +217,15 @@ export function createDeliveryService({ pool, notifier = null, logger = console 
       const courier = await getCourier(c, courierId);
       if (!courier || courier.status !== 'approved') throw forbidden('Kuryer faol emas.');
       const a = await activeAssignmentForCourier(c, courierId, { lock: true });
-      if (!a || a.status !== 'accepted') return { accepted: 0, tracking: false };
-      const order = await getOrder(c, a.orderId, { lock: true });
-      if (!GPS_ACTIVE.has(order.status)) return { accepted: 0, tracking: false };
-      if (!clean.length) return { accepted: 0, tracking: true, status: order.status };
+      const order = a?.status === 'accepted' ? await getOrder(c, a.orderId, { lock: true }) : null;
       clean.sort((x, y) => x.at - y.at);
+      if (!order || !GPS_ACTIVE.has(order.status)) {
+        const last = clean[clean.length - 1];
+        if (!courier.isOnline) return { accepted: 0, tracking: false, live: false };
+        if (last) await setCourierLocation(c, courierId, last.lat, last.lng, last.at);
+        return { accepted: 0, tracking: false, live: true, last };
+      }
+      if (!clean.length) return { accepted: 0, tracking: true, live: true, status: order.status };
       const vals = [], params = [];
       for (const p of clean) {
         params.push(courierId, a.id, p.lat, p.lng, p.acc, p.heading, p.speed, p.at);
@@ -236,10 +243,12 @@ export function createDeliveryService({ pool, notifier = null, logger = console 
         await addEvent(c, { orderId: order.id, actorType: 'system', event: 'status_changed', fromStatus: order.status, toStatus: S.ARRIVING, meta: { reason: 'near_destination' } });
         status = S.ARRIVING;
       }
-      return { accepted: clean.length, tracking: true, status, changed };
+      return { accepted: clean.length, tracking: true, live: true, status, changed, last };
     });
     if (result.changed) notify('orderStatusChanged', result.changed);
+    if (result.last) onLocation({ courierId, lat: result.last.lat, lng: result.last.lng, at: result.last.at });
     delete result.changed;
+    delete result.last;
     return result;
   }
 

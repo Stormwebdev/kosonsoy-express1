@@ -74,7 +74,7 @@ function Login({ session }) {
 }
 
 // ---------------- Buyurtmalar ----------------
-function Orders({ call, flash, rt }) {
+function Orders({ call, flash, rt, pickOnMap }) {
   const [list, setList] = useState([]), [filter, setFilter] = useState({ status: '', q: '', from: '', to: '' });
   const [openId, setOpenId] = useState(null);
   const load = useCallback(async () => {
@@ -97,12 +97,12 @@ function Orders({ call, flash, rt }) {
       <tbody>{sorted.length === 0 ? <tr><td colSpan="8">Buyurtma topilmadi.</td></tr> : sorted.map(o => <tr key={o.id} className={'click' + (rt.isNew(o) ? ' new-row' : '')} onClick={() => open(o.id)}>
         <td data-label="Raqam"><b>{o.id}</b>{rt.isNew(o) && <span className="new-badge">YANGI</span>}</td><td data-label="Sana">{fmtDate(o.createdAt)}</td><td data-label="Mijoz">{o.customerName}<br /><span className="muted">{o.phone}</span></td><td data-label="Manzil" className="addr">{o.address}</td>
         <td data-label="Jami"><b>{money(o.total)}</b></td><td data-label="To‘lov">{o.paymentMethod === 'payme' ? `Payme · ${o.paymentStatus}` : 'Naqd'}</td><td data-label="Kuryer">{o.courierName || '—'}</td><td data-label="Holat"><span className={'badge ' + badge(o.status)}>{o.status}</span></td></tr>)}</tbody></table></section>
-    {openId && <OrderDetail id={openId} call={call} flash={flash} onClose={() => { setOpenId(null); load(); }} />}
+    {openId && <OrderDetail id={openId} call={call} flash={flash} pickOnMap={pickOnMap} onClose={() => { setOpenId(null); load(); }} />}
   </>;
 }
 const badge = s => s === 'Yetkazildi' ? 'ok' : s === 'Bekor qilindi' ? 'bad' : s === 'Qabul qilindi' ? 'new' : 'mid';
 
-function OrderDetail({ id, call, flash, onClose }) {
+function OrderDetail({ id, call, flash, onClose, pickOnMap }) {
   const [o, setO] = useState(null), [couriers, setCouriers] = useState([]), [pick, setPick] = useState(''), [busy, setBusy] = useState(false);
   const load = useCallback(async () => { try { setO(await call(`/api/admin/orders/${id}`)); } catch (e) { flash(e.message, 'error'); } }, [call, id, flash]);
   useEffect(() => { load(); call('/api/admin/couriers?status=approved').then(setCouriers).catch(() => {}); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load, call]);
@@ -130,7 +130,8 @@ function OrderDetail({ id, call, flash, onClose }) {
       </div>
       {canAssign && !active && <div className="row" style={{ marginTop: 10 }}>
         <select value={pick} onChange={e => setPick(e.target.value)}><option value="">Kuryerni tanlang…</option>{couriers.map(c => <option key={c.id} value={c.id} disabled={Boolean(c.activeOrderId)}>{c.firstName} {c.lastName} · {VEHICLES[c.vehicleType]} · {c.activeOrderId ? `band (${c.activeOrderId})` : c.isOnline ? 'online' : 'offline'}</option>)}</select>
-        <button disabled={!pick || busy} onClick={() => act(`/api/admin/orders/${o.id}/assign`, { courierId: pick }, 'Kuryerga biriktirildi')}>Biriktirish</button></div>}
+        <button disabled={!pick || busy} onClick={() => act(`/api/admin/orders/${o.id}/assign`, { courierId: pick }, 'Kuryerga biriktirildi')}>Biriktirish</button>
+        {Date.now() - new Date(o.createdAt) < 3 * 86400_000 && <button className="ghost" onClick={() => pickOnMap(o.id)}>🗺 Xaritadan tanlash</button>}</div>}
       {o.paymentStatus === 'pending' && <p className="muted">To‘lov kutilmoqda — kuryerga biriktirish to‘lovdan keyin.</p>}
       {active && <div className="row" style={{ marginTop: 10 }}><span>Faol kuryer: <b>{active.courierName}</b> ({active.status === 'offered' ? 'javob kutilmoqda' : 'qabul qilgan'})</span>
         <button className="ghost" disabled={busy} onClick={() => confirm('Kuryerdan olib qo‘yilsinmi?') && act(`/api/admin/orders/${o.id}/unassign`, undefined, 'Kuryerdan olindi')}>Kuryerdan olish</button>
@@ -147,56 +148,79 @@ const eventText = e => ({ status_changed: `${e.fromStatus || ''} → ${e.toStatu
 
 // ---------------- Jonli xarita ----------------
 const ago = sec => sec == null ? 'GPS yo‘q' : sec < 60 ? `${sec} soniya oldin` : sec < 3600 ? `${Math.round(sec / 60)} daqiqa oldin` : `${Math.round(sec / 3600)} soat oldin`;
+const GPS_LABEL = { active: '🟢 Joylashuv faol', no_signal: '🟡 GPS signali yo‘q', off: '⚪ GPS o‘chirilgan', denied: '⛔ GPS’ga ruxsat berilmagan', unavailable: '⛔ Qurilma GPS’ni qo‘llamaydi' };
+const gpsText = c => GPS_LABEL[c.gpsState] + (c.location ? ` · oxirgi: ${ago(c.gpsAgeSec)}` : ' · joylashuv hali kelmagan');
 const courierIcon = c => c.gpsStale ? 'courierStale' : c.busy ? 'courierBusy' : c.isOnline ? 'courierFree' : 'courierOffline';
 const courierState = c => c.busy ? `Band (${c.activeOrderId})` : c.isOnline ? 'Bo‘sh, online' : 'Offline';
-function Live({ call, flash, rt }) {
-  const [d, setD] = useState({ orders: [], couriers: [] });
+function Live({ call, flash, rt, livePick, clearLivePick }) {
+  const [raw, setRaw] = useState({ orders: [], couriers: [], at: 0 }), [now, setNow] = useState(Date.now());
   const [places, setPlaces] = useState(null), [showPlaces, setShowPlaces] = useState(false);
-  const [show, setShow] = useState({ free: true, busy: true, offline: true }), [pick, setPick] = useState(null), [fitted, setFitted] = useState(false);
-  const load = useCallback(() => call('/api/admin/live').then(x => { setD(x); setFitted(f => f || x.orders.length + x.couriers.length > 0); }).catch(() => {}), [call]);
+  const [show, setShow] = useState({ free: true, busy: true, offline: true }), [pick, setPick] = useState(livePick || null), [focus, setFocus] = useState(null), [choice, setChoice] = useState('');
+  const load = useCallback(() => call('/api/admin/live').then(x => { const at = Date.now(); setNow(at); setRaw({ ...x, at, couriers: x.couriers.map(c => ({ ...c, at })) }); }).catch(() => {}), [call]);
+  // Kuryer nuqtasi SSE orqali darhol siljiydi; "necha soniya oldin" esa har 5 s da qayta hisoblanadi
+  useEffect(() => {
+    rt.courierCb.current = ev => {
+      const at = Date.now(); setNow(at);
+      setRaw(r => ({ ...r, couriers: r.couriers.map(c => c.id !== ev.id ? c : { ...c, isOnline: ev.isOnline ?? c.isOnline, gpsState: ev.gpsState ?? c.gpsState, ...(ev.location ? { location: ev.location, gpsAgeSec: 0, at } : {}) }) }));
+    };
+    const t = setInterval(() => setNow(Date.now()), 5000);
+    return () => { rt.courierCb.current = null; clearInterval(t); };
+  }, [rt.courierCb]);
+  const d = useMemo(() => ({ ...raw, couriers: raw.couriers.map(c => {
+    const gpsAgeSec = c.gpsAgeSec == null ? null : c.gpsAgeSec + Math.max(0, Math.round((now - c.at) / 1000)), old = gpsAgeSec == null || gpsAgeSec > 120;
+    return { ...c, gpsAgeSec, gpsStale: old || c.gpsState !== 'active', gpsState: c.gpsState === 'active' && old ? 'no_signal' : c.gpsState };
+  }) }), [raw, now]);
+  useEffect(() => { if (livePick) clearLivePick(); }, []); // eslint-disable-line
   useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 10000); return () => clearInterval(t); }, [load, rt.version]);
   useEffect(() => { if (showPlaces && !places) request('/api/places').then(setPlaces).catch(() => flash('Joylar ro‘yxatini yuklab bo‘lmadi', 'error')); }, [showPlaces, places, flash]);
   const order = d.orders.find(o => o.id === pick) || null;
+  useEffect(() => { if (pick && raw.at && !order) { flash(`${pick} xaritada yo‘q (3 kundan eski yoki yakunlangan)`, 'error'); setPick(null); } }, [pick, raw.at, order, flash]);
   const assignable = d.orders.filter(o => !o.courierId && ['Qabul qilindi', 'Tayyorlanmoqda'].includes(o.status));
   const visible = d.couriers.filter(c => c.busy ? show.busy : c.isOnline ? show.free : show.offline);
   const dist = c => order?.location && c.location ? distanceM(order.location, c.location) : null;
+  // Eng yaqin: bo'sh + online + GPS yangi bo'lganlar masofa bo'yicha; qolganlari pastda
   const candidates = [...d.couriers].filter(c => !c.busy).sort((a, b) => (b.isOnline - a.isOnline) || (a.gpsStale - b.gpsStale) || ((dist(a) ?? 1e9) - (dist(b) ?? 1e9)));
-  const assign = async c => {
-    if (!order) return;
-    try { await call(`/api/admin/orders/${order.id}/assign`, { method: 'POST', body: { courierId: c.id } }); flash(`${order.id} → ${c.name}`); setPick(null); load(); }
+  const nearest = candidates[0]?.isOnline && !candidates[0].gpsStale && dist(candidates[0]) != null ? candidates[0].id : null;
+  const assign = async (c, orderId = order?.id) => {
+    if (!orderId) return;
+    try { await call(`/api/admin/orders/${orderId}/assign`, { method: 'POST', body: { courierId: c.id } }); flash(`${orderId} → ${c.name}`); setPick(null); setChoice(''); load(); }
     catch (e) { flash(e.message, 'error'); }
   };
   const courierPopup = c => <div className="pop">
     <div className="pop-head">{c.avatarUrl ? <img src={c.avatarUrl} alt="" /> : <span>🧑</span>}<div><b>{c.name}</b><small>{VEHICLES[c.vehicleType]} · <a href={`tel:${c.phone}`}>{c.phone}</a></small></div></div>
     <p><span className={'badge ' + (c.busy ? 'mid' : c.isOnline ? 'ok' : 'new')}>{courierState(c)}</span></p>
-    <p className={c.gpsStale ? 'error' : 'muted'}>📡 {c.location ? `Oxirgi GPS: ${ago(c.gpsAgeSec)}` : 'GPS ma’lumoti yo‘q'}{c.gpsStale && c.location ? ' — eskirgan, hozirgi joylashuv emas' : ''}</p>
+    <p className={c.gpsStale ? 'error' : 'muted'}>{gpsText(c)}{c.gpsStale && c.location ? ' — bu hozirgi joylashuv emas' : ''}</p>
     {order && !c.busy && <button onClick={() => assign(c)}>{order.id} ni biriktirish{dist(c) != null ? ` (${(dist(c) / 1000).toFixed(1)} km)` : ''}</button>}
+    {!order && !c.busy && assignable.length > 0 && <div className="pop-assign"><select value={choice} onChange={e => setChoice(e.target.value)} aria-label="Buyurtma"><option value="">Buyurtmani tanlang…</option>{assignable.map(o => <option key={o.id} value={o.id}>{o.id} · {o.address.slice(0, 30)}</option>)}</select>
+      <button disabled={!choice} onClick={() => assign(c, choice)}>Biriktirish</button></div>}
+    {c.busy && <p className="muted">Kuryer band: yangi buyurtma joriysi tugagach beriladi.</p>}
   </div>;
   const markers = [
     ...d.orders.filter(o => o.location).map(o => ({ key: 'o' + o.id, icon: !o.courierId && o.status === 'Qabul qilindi' ? 'orderNew' : 'order', lat: o.location.lat, lng: o.location.lng, title: `${o.id} · ${o.status}`,
       popup: <div className="pop"><b>{o.id}</b><p><span className={'badge ' + badge(o.status)}>{o.status}</span></p><p>{o.address}</p><p><b>{money(o.total)}</b></p>{!o.courierId && <button onClick={() => setPick(o.id)}>Kuryer tanlash</button>}</div> })),
-    ...visible.filter(c => c.location).map(c => ({ key: 'c' + c.id, icon: courierIcon(c), lat: c.location.lat, lng: c.location.lng, title: c.name, popup: courierPopup(c) })),
+    ...visible.filter(c => c.location).map(c => ({ key: 'c' + c.id, icon: courierIcon(c), lat: c.location.lat, lng: c.location.lng, title: c.name, label: c.name, popup: courierPopup(c) })),
     ...(showPlaces && places ? places.places.map(p => ({ key: 'p' + p.id, icon: 'place_' + p.category, lat: p.lat, lng: p.lng, title: p.name,
       popup: <div className="pop"><b>{p.name}</b><p className="muted">{PLACE_LABEL[p.category]}</p>{p.address && <p>{p.address}</p>}{p.openingHours && <p>🕒 {p.openingHours}</p>}{p.phone && <p>📞 {p.phone}</p>}<a href={p.osmUrl} target="_blank" rel="noopener">OpenStreetMap’da ko‘rish</a></div> })) : []),
   ];
   return <section className="panel">
-    <div className="row between"><h2>Jonli xarita</h2><span className="muted">{rt.connected ? '🟢 real vaqt' : '🟡 har 10 s yangilanadi'}</span></div>
+    <div className="row between"><h2>Jonli xarita</h2><span className="muted">{rt.connected ? '🟢 real vaqt' : '🟡 har 10 s yangilanadi'} · GPS faol: {d.couriers.filter(c => c.gpsState === 'active').length} / online: {d.couriers.filter(c => c.isOnline).length}</span></div>
     <div className="row legend">
       {[['free', '🟢 Bo‘sh online'], ['busy', '🟡 Band'], ['offline', '⚪ Offline']].map(([k, l]) => <label key={k} className="check"><input type="checkbox" checked={show[k]} onChange={e => setShow({ ...show, [k]: e.target.checked })} /> {l}</label>)}
       <label className="check"><input type="checkbox" checked={showPlaces} onChange={e => setShowPlaces(e.target.checked)} /> 📍 Kosonsoy joylari (OSM)</label>
-      <span className="muted">Kesik chiziqli marker — GPS 2 daqiqadan eski</span>
+      <span className="muted">Kesik chiziqli marker — GPS o‘chiq yoki 2 daqiqadan eski</span>
     </div>
     {order && <div className="warn">Tanlangan buyurtma: <b>{order.id}</b> — {order.address}. Xaritada yoki ro‘yxatda bo‘sh kuryerni tanlang. <button className="ghost" onClick={() => setPick(null)}>Bekor</button></div>}
-    <MultiMap markers={markers} height={480} fit={!fitted || Boolean(order)} />
+    <MultiMap markers={markers} height={480} fitKey={order ? order.id : raw.at ? 'all' : 'none'} focus={focus}
+      fitPoints={order?.location ? [order.location, ...candidates.filter(c => c.isOnline && c.location && !c.gpsStale).slice(0, 5).map(c => c.location)] : undefined} />
     {showPlaces && places && <p className="muted">Joylar: {places.places.length} ta ({new Date(places.updatedAt).toLocaleDateString('uz-UZ')}{places.snapshot ? ', saqlangan nusxa' : ''}) · manba: © OpenStreetMap hissadorlari (ODbL). Faqat OSM’da mavjud joylar ko‘rsatiladi.</p>}
     <div className="grid2" style={{ marginTop: 14 }}>
       <div><h3>Kuryer kutayotgan buyurtmalar ({assignable.length})</h3>
         {assignable.length === 0 && <p className="muted">Yo‘q</p>}
         {assignable.map(o => <p key={o.id} className={pick === o.id ? 'picked' : ''}><b>{o.id}</b> {rt.isNew(o) && <span className="new-badge">YANGI</span>} · {o.address} <button className="ghost" onClick={() => setPick(o.id)}>Kuryer tanlash</button></p>)}
         {order && <><h3>Yaqin bo‘sh kuryerlar</h3>{candidates.length === 0 && <p className="muted">Bo‘sh kuryer yo‘q</p>}
-          {candidates.map(c => <p key={c.id}><b>{c.name}</b> · {c.isOnline ? 'online' : 'offline'} · {dist(c) != null ? `${(dist(c) / 1000).toFixed(1)} km` : 'masofa noma’lum'}{c.gpsStale ? ' (GPS eskirgan)' : ''} <button onClick={() => assign(c)}>Biriktirish</button></p>)}</>}
+          {candidates.map(c => <p key={c.id}>{c.id === nearest && <span className="badge ok">Eng yaqin</span>} <b>{c.name}</b> · {c.isOnline ? 'online' : 'offline'} · {dist(c) != null ? `${(dist(c) / 1000).toFixed(1)} km` : 'masofa noma’lum'}{c.gpsStale ? ` (${GPS_LABEL[c.gpsState]})` : ''} <button onClick={() => assign(c)}>Biriktirish</button></p>)}</>}
       </div>
-      <div><h3>Kuryerlar ({d.couriers.length})</h3>{d.couriers.map(c => <p key={c.id}><b>{c.name}</b> · {courierState(c)} · <span className={c.gpsStale ? 'error' : 'muted'}>{c.location ? ago(c.gpsAgeSec) : 'GPS yo‘q'}</span></p>)}</div>
+      <div><h3>Kuryerlar ({d.couriers.length})</h3>{d.couriers.map(c => <p key={c.id}><b>{c.name}</b> · {courierState(c)}<br /><span className={c.isOnline && c.gpsStale ? 'error' : 'muted'}>{gpsText(c)}</span>{c.location && <> <button className="ghost mini" onClick={() => setFocus({ ...c.location })}>Xaritada</button></>}</p>)}</div>
     </div></section>;
 }
 const PLACE_LABEL = { restaurant: 'Restoran', cafe: 'Kafe', fast_food: 'Fast-food', supermarket: 'Supermarket', pharmacy: 'Dorixona', shop: 'Do‘kon' };
@@ -367,6 +391,7 @@ function App() {
   const [tab, setTab] = useState(() => location.hash.slice(1) || 'orders');
   const [msg, setMsg] = useState(null);
   const [newCount, setNewCount] = useState(0);
+  const [livePick, setLivePick] = useState(null);
   const flash = useCallback((text, kind = 'success') => { setMsg({ text, kind }); setTimeout(() => setMsg(null), 3500); }, []);
   const rt = useAdminRealtime(session.getHeaders, Boolean(session.me));
   useEffect(() => { location.hash = tab; }, [tab]);
@@ -401,7 +426,7 @@ function App() {
         {rt.soundOn && rt.audioBlocked && <span className="error">Brauzer ovozni blokladi — sahifaning istalgan joyini bir marta bosing.</span>}
       </div>
       {session.mode === 'key' && <p className="warn">Siz zaxira admin kaliti bilan kirdingiz. Email orqali kirish tavsiya etiladi.</p>}
-      <View call={session.call} flash={flash} rt={rt} />
+      <View call={session.call} flash={flash} rt={rt} livePick={livePick} clearLivePick={() => setLivePick(null)} pickOnMap={id => { setLivePick(id); setTab('live'); }} />
     </>}
     {msg && <div className={'flash ' + msg.kind}>{msg.text}</div>}
   </main>;

@@ -30,6 +30,7 @@ export function useAdminRealtime(getHeaders, active) {
   const [soundOn, setSoundOn] = useState(() => localStorage.getItem(SOUND_KEY) === '1');
   const [audioBlocked, setAudioBlocked] = useState(false);
   const ctxRef = useRef(null);
+  const courierCb = useRef(null); // Jonli xarita: kuryer koordinatasi/GPS holati (ro'yxatlarni qayta yuklamaydi)
   const alerted = useRef(readSet(sessionStorage, ALERTED_KEY));
 
   const ensureCtx = useCallback(() => {
@@ -84,6 +85,7 @@ export function useAdminRealtime(getHeaders, active) {
               const line = chunk.split('\n').find(l => l.startsWith('data: '));
               if (!line) continue;
               const ev = JSON.parse(line.slice(6));
+              if (ev.type === 'courier.gps') { courierCb.current?.(ev.courier); continue; }
               if (ev.type === 'order.created' && ev.order?.id) alertNew(ev.order.id);
               setVersion(v => v + 1);
             }
@@ -104,5 +106,5 @@ export function useAdminRealtime(getHeaders, active) {
   /** Yangi = hali hech kim ishlov bermagan ("Qabul qilindi") va admin ochmagan buyurtma. */
   const isNew = useCallback(o => o.status === 'Qabul qilindi' && !seen.has(o.id), [seen]);
 
-  return { connected, version, isNew, markSeen, alertNew, markAlerted, soundOn, audioBlocked, enableSound, disableSound };
+  return { connected, courierCb, version, isNew, markSeen, alertNew, markAlerted, soundOn, audioBlocked, enableSound, disableSound };
 }

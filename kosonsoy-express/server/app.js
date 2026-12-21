@@ -18,6 +18,8 @@ import { createPayme } from './services/payme.js';
 import { DEFAULT_BBOX } from './geo.js';
 import { createPlaces } from './services/places.js';
 import { createPayouts } from './services/payouts.js';
+import { createGpsState } from './services/gps-state.js';
+import { createRouter } from './services/routing.js';
 
 const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 
@@ -28,7 +30,7 @@ const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..',
  */
 export function createApp({
   pool, cfg = {}, adminKey, adminKeyFallback = true, verifyToken = null, authAdmin = null, storage = null,
-  notifier = null, push = null, sms = null, geocoder = null, places = null, allowedOrigins = [], serveStatic = false, logger = console, limits = {},
+  notifier = null, push = null, sms = null, geocoder = null, places = null, router = null, allowedOrigins = [], serveStatic = false, logger = console, limits = {},
 }) {
   if (!pool) throw new Error('pool talab qilinadi');
   const keyEnabled = Boolean(adminKeyFallback && adminKey);
@@ -49,12 +51,17 @@ export function createApp({
     assignmentCancelled: x => { emit('order.updated', x.order); return notifier?.assignmentCancelled?.(x); },
     enqueue: (...a) => notifier?.enqueue?.(...a),
   };
-  const delivery = createDeliveryService({ pool, notifier: busNotifier, logger });
+  // Kuryer joylashuvi/GPS holati — faqat admin oqimiga (requireAdmin) boradi
+  const gpsState = createGpsState();
+  const emitCourier = courier => events.emit('admin', { type: 'courier.gps', courier });
+  const delivery = createDeliveryService({ pool, notifier: busNotifier, logger,
+    onLocation: ({ courierId, lat, lng, at }) => { gpsState.set(courierId, 'on'); emitCourier({ id: courierId, location: { lat, lng, at }, gpsState: 'active' }); } });
   const catalogCache = createCatalogCache(pool);
   const deps = {
-    pool, cfg, auth, delivery, notifier: busNotifier, events, push, sms, storage, catalogCache, limits, logger,
+    pool, cfg, auth, delivery, notifier: busNotifier, events, gpsState, emitCourier, push, sms, storage, catalogCache, limits, logger,
     payouts: createPayouts({ pool }),
     places: places ?? createPlaces({ userAgent: 'KosonsoyExpress/2.0', logger }), // Overpass qavsli User-Agent'ni 406 bilan rad etadi
+    router: router ?? createRouter({ baseUrl: cfg.osrmUrl || undefined, userAgent: 'KosonsoyExpress/2.0', logger }),
     authAdmin: authAdmin ?? { createUser: async () => { throw Object.assign(new Error('Ro‘yxatdan o‘tish serverda sozlanmagan.'), { status: 503 }); } },
     geocoder: geocoder ?? createGeocoder({ userAgent: 'KosonsoyExpress/2.0 (+https://kosonsoy-express1.vercel.app)' }),
   };
