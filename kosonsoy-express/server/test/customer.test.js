@@ -23,8 +23,14 @@ test('ro‘yxatdan o‘tish: validatsiya, takroriy email, xush kelibsiz xabari',
   const ok = await t.json('/api/auth/register', { method: 'POST', body: { email: 'Yangi@Test.local', password: 'Parol1234', firstName: 'Yangi', lastName: 'Mijoz', phone: '901234567' } });
   assert.equal(ok.status, 201);
   assert.equal((await t.api('/api/auth/register', { method: 'POST', body: { email: 'yangi@test.local', password: 'Parol1234', firstName: 'Y' } })).status, 409);
-  const { rows } = await stack.su.query(`select p.first_name, p.phone, n.channel, n.status, n.body from public.profiles p join auth.users a on a.id = p.id
+  // Xabar 201 javobidan keyin fonda yoziladi — uchala kanal paydo bo‘lguncha kutamiz.
+  const welcome = () => stack.su.query(`select p.first_name, p.phone, n.channel, n.status, n.body from public.profiles p join auth.users a on a.id = p.id
     join public.notifications n on n.user_id = p.id where a.email = 'yangi@test.local' and n.event = 'welcome' order by n.channel`);
+  let { rows } = await welcome();
+  for (const end = Date.now() + 3000; rows.length < 3 && Date.now() < end;) {
+    await new Promise(r => setTimeout(r, 30));
+    ({ rows } = await welcome());
+  }
   assert.equal(rows[0].first_name, 'Yangi');
   assert.equal(rows[0].phone, '+998901234567');
   assert.deepEqual(rows.map(r => r.channel), ['inapp', 'push', 'sms']);
