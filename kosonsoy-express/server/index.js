@@ -3,7 +3,7 @@ import { createPool } from './db.js';
 import { createSupabaseVerifier, createSupabaseAuthAdmin } from './auth.js';
 import { createStorage } from './services/storage.js';
 import { createNotifier } from './services/notify.js';
-import { createPushSender, createEskizSender } from './services/channels.js';
+import { createPushSender, createExpoPushSender, createEskizSender } from './services/channels.js';
 import { parseBbox } from './geo.js';
 
 const env = process.env;
@@ -43,7 +43,8 @@ if (!verifyToken && !keyFallback) fatal('Admin kirish usuli yo‘q: Supabase soz
 const push = createPushSender({ publicKey: v('VAPID_PUBLIC_KEY'), privateKey: v('VAPID_PRIVATE_KEY'), subject: v('VAPID_SUBJECT') });
 const sms = createEskizSender({ email: v('ESKIZ_EMAIL'), password: v('ESKIZ_PASSWORD'), from: v('ESKIZ_FROM') || '4546' });
 const siteUrl = (v('PUBLIC_SITE_URL') || 'https://kosonsoy-express1.vercel.app').replace(/\/+$/, '');
-const notifier = createNotifier({ pool, push, sms, siteUrl });
+const expoPush = createExpoPushSender({ accessToken: v('EXPO_ACCESS_TOKEN') });
+const notifier = createNotifier({ pool, push, expoPush, sms, siteUrl });
 
 // --- To'lov (Payme) — merchant hisobi bo'lmasa o'chiq ---
 const payme = v('PAYME_MERCHANT_ID') && v('PAYME_KEY') ? { merchantId: v('PAYME_MERCHANT_ID'), key: v('PAYME_KEY'), test: env.PAYME_TEST !== 'false' } : null;

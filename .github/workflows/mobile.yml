@@ -1,0 +1,129 @@
+# Mobil ilovalar: tekshiruv → Android APK (emulyatorda ishga tushirib ko'riladi) → iOS simulyator build → GitHub prerelease.
+# Maxfiy kalit talab qilinmaydi va ishlatilmaydi.
+name: Mobil ilovalar
+on:
+  push:
+    branches: [master]
+    paths: ['mobile/**', '.github/workflows/mobile.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CI: '1'
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+
+  android:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix: { app: [customer, courier, admin] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci --no-audit --no-fund
+        working-directory: mobile
+      - name: Android loyihasi
+        working-directory: mobile/apps/${{ matrix.app }}
+        run: npx expo prebuild -p android --no-install
+      - name: APK yig'ish
+        working-directory: mobile/apps/${{ matrix.app }}/android
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 2>&1 | tee /tmp/gradle.log || {
+            grep -nE "^e: |error:|FAILURE|What went wrong|Could not|Execution failed" /tmp/gradle.log | head -8 | while read -r l; do echo "::error title=gradle ${{ matrix.app }}::$l"; done
+            exit 1
+          }
+          mkdir -p /tmp/out && cp app/build/outputs/apk/release/app-release.apk /tmp/out/kosonsoy-${{ matrix.app }}.apk
+          ls -la /tmp/out
+      - uses: actions/upload-artifact@v7
+        with: { name: 'android-${{ matrix.app }}', path: /tmp/out/*.apk, if-no-files-found: error }
+      - name: Emulyator uchun KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Emulyatorda ishga tushirish
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash mobile/scripts/smoke-android.sh ${{ matrix.app }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'shots-android-${{ matrix.app }}', path: /tmp/shots/*, if-no-files-found: warn }
+
+  ios:
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix: { app: [customer, courier, admin] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+        working-directory: mobile
+      - name: iOS loyihasi
+        working-directory: mobile/apps/${{ matrix.app }}
+        run: npx expo prebuild -p ios --no-install && cd ios && pod install
+      - name: Simulyator uchun yig'ish (imzosiz)
+        working-directory: mobile/apps/${{ matrix.app }}/ios
+        run: |
+          set -o pipefail
+          WS=$(ls -d *.xcworkspace | head -1); SCHEME="${WS%.xcworkspace}"
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > /tmp/xcode.log 2>&1 || {
+            grep -nE "error:|\*\* BUILD FAILED" /tmp/xcode.log | head -8 | while read -r l; do echo "::error title=xcode ${{ matrix.app }}::$l"; done
+            tail -60 /tmp/xcode.log; exit 1
+          }
+      - name: Simulyatorda ishga tushirish
+        run: bash mobile/scripts/smoke-ios.sh ${{ matrix.app }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'ios-${{ matrix.app }}', path: /tmp/shots/*, if-no-files-found: warn }
+
+  release:
+    needs: [android, ios]
+    if: always() && needs.android.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { path: files, merge-multiple: true }
+      - name: Prerelease
+        env: { GH_TOKEN: '${{ github.token }}', IOS: '${{ needs.ios.result }}' }
+        run: |
+          cat > notes.md <<EOF
+          Sinov build'i (Play Market / App Store versiyasi emas).
+
+          **Android:** APK'ni telefonga yuklab o'rnating ("noma'lum manbalar"ga ruxsat kerak bo'ladi).
+          **iOS:** faqat Mac'dagi simulyator uchun (iPhone'ga o'rnatish Apple Developer hisobini talab qiladi). iOS natijasi: ${IOS}.
+          EOF
+          gh release create "mobile-build-${{ github.run_number }}" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Mobil ilovalar — sinov build #${{ github.run_number }}" --notes-file notes.md

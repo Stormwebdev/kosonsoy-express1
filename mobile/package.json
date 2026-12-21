@@ -1,0 +1,19 @@
+{
+  "name": "kosonsoy-express-mobile",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "customer": "npm --workspace apps/customer start",
+    "courier": "npm --workspace apps/courier start",
+    "admin": "npm --workspace apps/admin start",
+    "typecheck": "tsc -p apps/customer --noEmit && tsc -p apps/courier --noEmit && tsc -p apps/admin --noEmit",
+    "test": "node --test \"packages/shared/test/*.test.ts\""
+  },
+  "devDependencies": {
+    "leaflet": "^1.9.4",
+    "tsx": "^4.23.16"
+  }
+}

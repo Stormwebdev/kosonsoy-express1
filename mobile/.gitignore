@@ -1,0 +1,19 @@
+node_modules/
+.expo/
+dist/
+android/
+ios/
+expo-env.d.ts
+*.log
+# Maxfiy fayllar hech qachon GitHub'ga chiqmaydi
+.env
+.env.*
+!.env.example
+google-services.json
+GoogleService-Info.plist
+*.keystore
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+credentials.json

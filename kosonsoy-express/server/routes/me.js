@@ -7,6 +7,7 @@ import { ensureProfile, updateProfile, listAddresses, countAddresses, createAddr
 import { listOrders, claimOrders } from '../repo/orders.js';
 import { IMAGE_MIME } from '../services/storage.js';
 import { inBbox, isLatLng } from '../geo.js';
+import { EXPO_TOKEN_RE } from '../services/channels.js';
 
 const LABELS = ['home', 'work', 'other'];
 const MAX_ADDRESSES = 10;
@@ -117,6 +118,15 @@ export function meRoutes(d) {
   // --- Web Push obunalari ---
   r.post('/api/me/push-subscriptions', h(async (req, res) => {
     const s = req.body || {};
+    // Mobil ilova (Expo). Telefonda boshqa hisobga kirilsa, token yangi hisobga o'tadi (endpoint yagona).
+    if (s.expoToken !== undefined) {
+      if (typeof s.expoToken !== 'string' || !EXPO_TOKEN_RE.test(s.expoToken) || !['customer', 'courier', 'admin'].includes(s.app)) throw bad('Push obunasi noto‘g‘ri.');
+      await pool.query(
+        `insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent) values ($1,$2,$3,'expo',$4)
+         on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh`,
+        [req.user.id, 'expo:' + s.expoToken, s.app, text(req.get('user-agent'), 300) || null]);
+      return res.status(201).json({ ok: true });
+    }
     const endpoint = typeof s.endpoint === 'string' ? s.endpoint : '';
     if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || typeof s.keys?.p256dh !== 'string' || typeof s.keys?.auth !== 'string'
       || s.keys.p256dh.length > 200 || s.keys.auth.length > 100) throw bad('Push obunasi noto‘g‘ri.');
@@ -127,7 +137,7 @@ export function meRoutes(d) {
     res.status(201).json({ ok: true });
   }));
   r.delete('/api/me/push-subscriptions', h(async (req, res) => {
-    await pool.query('delete from public.push_subscriptions where user_id = $1 and endpoint = $2', [req.user.id, String(req.body?.endpoint || '')]);
+    await pool.query('delete from public.push_subscriptions where user_id = $1 and endpoint = $2', [req.user.id, req.body?.expoToken ? 'expo:' + req.body.expoToken : String(req.body?.endpoint || '')]);
     res.json({ ok: true });
   }));
 

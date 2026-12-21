@@ -1,0 +1,89 @@
+{
+  "expo": {
+    "name": "Kosonsoy Kuryer",
+    "slug": "kosonsoy-courier",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "kosonsoy-courier",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#f3f6f1",
+    "ios": {
+      "bundleIdentifier": "uz.kosonsoyexpress.courier",
+      "supportsTablet": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "uz.kosonsoyexpress.courier",
+      "adaptiveIcon": {
+        "backgroundColor": "#07543f",
+        "foregroundImage": "./assets/adaptive.png",
+        "monochromeImage": "./assets/mono.png"
+      },
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-web-browser",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#07543f",
+          "image": "./assets/splash.png",
+          "imageWidth": 150
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification.png",
+          "color": "#07543f",
+          "sounds": [
+            "./assets/alert.wav"
+          ]
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Rasm tanlash uchun galereyaga ruxsat kerak.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-task-manager",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Ish paytida joylashuvingiz administratorga, yo‘lda esa mijozga ko‘rsatiladi.",
+          "locationAlwaysAndWhenInUsePermission": "Yetkazish paytida telefon ekrani o‘chiq bo‘lsa ham joylashuvingiz yangilanib turishi uchun ruxsat kerak. Offline bo‘lsangiz kuzatuv to‘xtaydi.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isAndroidBackgroundLocationEnabled": false,
+          "androidForegroundServiceIcon": "./assets/notification.png"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

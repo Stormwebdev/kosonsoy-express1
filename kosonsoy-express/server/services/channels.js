@@ -51,3 +51,24 @@ export function createEskizSender({ email, password, from = '4546', baseUrl = 'h
     },
   };
 }
+
+export const EXPO_TOKEN_RE = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,100}\]$/;
+/**
+ * Mobil ilovalar uchun push (Expo Push Service → FCM/APNs). Kalit talab qilinmaydi; EXPO_ACCESS_TOKEN — ixtiyoriy himoya.
+ * Obuna push_subscriptions jadvalida: endpoint = 'expo:<token>', p256dh = ilova (customer|courier|admin), auth = 'expo'.
+ */
+export function createExpoPushSender({ accessToken, fetchImpl = fetch } = {}) {
+  return {
+    /** @returns {'sent'|'gone'} */
+    async send(sub, payload) {
+      const r = await fetchImpl('https://exp.host/--/api/v2/push/send', { method: 'POST', signal: AbortSignal.timeout(8000),
+        headers: { 'content-type': 'application/json', accept: 'application/json', ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}) },
+        body: JSON.stringify({ to: sub.endpoint.slice(5), title: payload.title, body: payload.body, data: { orderId: payload.orderId ?? null, publicId: payload.publicId ?? null }, sound: 'alert.wav', channelId: 'orders', priority: 'high', ttl: 3600 }) });
+      const d = await r.json().catch(() => ({}));
+      const t = Array.isArray(d.data) ? d.data[0] : d.data;
+      if (t?.details?.error === 'DeviceNotRegistered') return 'gone';
+      if (!r.ok || t?.status !== 'ok') throw new Error(`expo push xatosi: ${r.status} ${String(t?.message || d.errors?.[0]?.message || '').slice(0, 120)}`);
+      return 'sent';
+    },
+  };
+}

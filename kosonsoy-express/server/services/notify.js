@@ -5,7 +5,7 @@ import { S, CUSTOMER_MESSAGES } from '../statuses.js';
 const MAX_ATTEMPTS = 5;
 export const WELCOME_TEXT = 'Xush kelibsiz! Kosonsoy Express xizmatidan foydalanayotganingizdan xursandmiz.';
 
-export function createNotifier({ pool, push = null, sms = null, logger = console, siteUrl = '' }) {
+export function createNotifier({ pool, push = null, expoPush = null, sms = null, logger = console, siteUrl = '' }) {
   /** Hodisani jurnalga yozadi. Har kanal alohida qator; bir xil dedupe kaliti ikkinchi marta yozilmaydi. */
   async function enqueue({ recipientType, userId = null, orderId = null, channels, event, title, body, phone = null, dedupe }) {
     for (const channel of channels) {
@@ -26,20 +26,23 @@ export function createNotifier({ pool, push = null, sms = null, logger = console
       return { status: 'sent' };
     }
     if (n.channel === 'push') {
-      if (!push) return { status: 'skipped', error: 'Push sozlanmagan (VAPID)' };
+      if (!push && !expoPush) return { status: 'skipped', error: 'Push sozlanmagan (VAPID)' };
       if (!n.user_id) return { status: 'skipped', error: 'foydalanuvchi yo‘q' };
-      const { rows: subs } = await pool.query('select id, endpoint, p256dh, auth from public.push_subscriptions where user_id = $1', [n.user_id]);
+      const { rows: all } = await pool.query('select id, endpoint, p256dh, auth from public.push_subscriptions where user_id = $1', [n.user_id]);
+      // Mobil ilova faqat o'z turidagi xabarni oladi (bitta odam ham mijoz, ham admin bo'lishi mumkin); veb-push admin xabarlarini olmaydi
+      const subs = all.filter(s => s.auth === 'expo' ? expoPush && s.p256dh === n.recipient_type : push && n.recipient_type !== 'admin');
       if (!subs.length) return { status: 'skipped', error: 'push obunasi yo‘q' };
       // Mijoz xabarni bosganda aynan shu buyurtma sahifasi ochiladi (public_id — faqat egasiga yuboriladi)
+      let publicId = null;
       let url = n.recipient_type === 'courier' ? '/courier/' : '/';
       if (n.recipient_type === 'customer' && n.order_id) {
         const { rows: [o] } = await pool.query('select public_id from public.orders where id = $1 and customer_user_id = $2', [n.order_id, n.user_id]);
-        if (o) url = `/?order=${o.public_id}`;
+        if (o) { publicId = o.public_id; url = `/?order=${o.public_id}`; }
       }
       let sent = 0, lastErr = null;
       for (const s of subs) {
         try {
-          const r = await push.send(s, { title: n.title, body: n.body, orderId: n.order_id, url });
+          const r = await (s.auth === 'expo' ? expoPush : push).send(s, { title: n.title, body: n.body, orderId: n.order_id, url, publicId });
           if (r === 'gone') await pool.query('delete from public.push_subscriptions where id = $1', [s.id]);
           else { sent++; await pool.query('update public.push_subscriptions set last_used_at = now() where id = $1', [s.id]); }
         } catch (e) { lastErr = e; }
@@ -81,6 +84,14 @@ export function createNotifier({ pool, push = null, sms = null, logger = console
 
   const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { logger.error(`[notify] ${e.message}`); } };
 
+  /** Admin mobil ilovasi ulangan faol xodimlarga push. */
+  async function pushAdmins({ orderId, event, title, body, dedupe }) {
+    if (!expoPush) return;
+    const { rows } = await pool.query(`select distinct s.user_id from public.staff s join public.push_subscriptions p on p.user_id = s.user_id
+      where s.is_active and s.role = 'admin' and p.auth = 'expo' and p.p256dh = 'admin'`);
+    for (const r of rows) await enqueue({ recipientType: 'admin', userId: r.user_id, orderId, channels: ['push'], event, title, body, dedupe: `${dedupe}:${r.user_id}` });
+  }
+
   const customerChannels = order => order.customerUserId ? ['inapp', 'push', 'sms'] : ['sms'];
 
   return {
@@ -92,8 +103,9 @@ export function createNotifier({ pool, push = null, sms = null, logger = console
     orderCreated: safe(async order => {
       await enqueue({ recipientType: 'customer', userId: order.customerUserId, orderId: order.id, channels: customerChannels(order),
         event: 'order_status', title: `Buyurtma ${order.id}`, body: CUSTOMER_MESSAGES[S.NEW], phone: order.phone, dedupe: `order:${order.id}:${S.NEW}` });
-      await enqueue({ recipientType: 'admin', orderId: order.id, channels: ['inapp'], event: 'order_created',
-        title: `Yangi buyurtma ${order.id}`, body: `${order.total.toLocaleString('uz-UZ')} so‘m · ${order.address}`.slice(0, 500), dedupe: `admin:order:${order.id}:created` });
+      const a = { orderId: order.id, event: 'order_created', title: `Yangi buyurtma ${order.id}`, body: `${order.total.toLocaleString('uz-UZ')} so‘m · ${order.address}`.slice(0, 500), dedupe: `admin:order:${order.id}:created` };
+      await enqueue({ recipientType: 'admin', channels: ['inapp'], ...a });
+      await pushAdmins(a);
     }),
     orderStatusChanged: safe(async (order, { cancelledCourierId } = {}) => {
       const msg = CUSTOMER_MESSAGES[order.status];
@@ -112,8 +124,9 @@ export function createNotifier({ pool, push = null, sms = null, logger = console
         dedupe: `assignment:${assignment.id}:offered` });
     }),
     courierRejected: safe(async order => {
-      await enqueue({ recipientType: 'admin', orderId: order.id, channels: ['inapp'], event: 'courier_rejected',
-        title: `Kuryer rad etdi: ${order.id}`, body: 'Buyurtma qayta biriktirish uchun admin paneliga qaytdi.', dedupe: `admin:order:${order.id}:rejected:${Date.now()}` });
+      const a = { orderId: order.id, event: 'courier_rejected', title: `Kuryer rad etdi: ${order.id}`, body: 'Buyurtma qayta biriktirish uchun admin paneliga qaytdi.', dedupe: `admin:order:${order.id}:rejected:${Date.now()}` };
+      await enqueue({ recipientType: 'admin', channels: ['inapp'], ...a });
+      await pushAdmins(a);
     }),
     assignmentCancelled: safe(async ({ order, assignment }) => {
       await enqueue({ recipientType: 'courier', userId: assignment.courierId, orderId: order.id, channels: ['inapp', 'push'], event: 'assignment_cancelled',

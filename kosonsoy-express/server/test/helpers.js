@@ -84,7 +84,7 @@ export async function startApp(stack, opts = {}) {
   const push = opts.push === null ? null : { publicKey: 'test-vapid', async send(sub, payload) { sent.push.push({ endpoint: sub.endpoint, ...payload }); return 'sent'; } };
   const sms = opts.sms === null ? null : { async send(phone, msg) { sent.sms.push({ phone, msg }); } };
   const logger = opts.logger ?? quietLogger();
-  const notifier = createNotifier({ pool: stack.pool, push, sms, logger });
+  const notifier = createNotifier({ pool: stack.pool, push, expoPush: opts.expoPush ?? null, sms, logger });
   const storage = opts.storage ?? fakeStorage();
   const app = createApp({
     pool: stack.pool, adminKey: ADMIN_KEY, adminKeyFallback: opts.adminKeyFallback ?? true,
